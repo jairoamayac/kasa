@@ -1,0 +1,8 @@
+{
+  "name": "kasa-api",
+  "private": true,
+  "scripts": {
+    "dev": "npx -y wrangler@4 dev --ip 0.0.0.0",
+    "deploy": "npx -y wrangler@4 deploy"
+  }
+}

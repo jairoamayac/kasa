@@ -1,0 +1,10 @@
+name = "kasa-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# 'pro' for Analyst/paid keys (pro-api.coingecko.com), 'demo' for free Demo keys (api.coingecko.com)
+COINGECKO_PLAN = "pro"
+
+# Set the key as a secret (never commit it):
+#   npx wrangler secret put COINGECKO_API_KEY

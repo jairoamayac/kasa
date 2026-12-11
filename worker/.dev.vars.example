@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `npm run dev` (never commit .dev.vars)
+COINGECKO_API_KEY=your-coingecko-key
+COINGECKO_PLAN=pro

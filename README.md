@@ -1,0 +1,143 @@
+# Kasa
+
+**The point of sale for importers in economies with weak currencies.** Kasa runs on Android and the Solana Seeker. It covers the whole cycle of an import shop. You cost the shipment from China or Turkey, sell over the counter at the official rate, collect in digital dollars, set aside the money to restock, and pay the supplier in USDC. Kasa never holds your money.
+
+> 🇪🇸 **Resumen:** Kasa es un punto de venta para comerciantes que importan mercancía en países con moneda débil (Venezuela, Nigeria, Argentina, Etiopía…). Calcula el costo real de importación con tasas de CoinGecko, vende al cliente siempre a tasa oficial, cobra en USDC con QR de Solana Pay, aparta automáticamente el dinero para reponer el inventario y paga al proveedor en USDC con protección contra direcciones falsas. Sin custodia: el dinero queda en la wallet del comerciante.
+
+Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile Apps track**.
+
+| | |
+|---|---|
+| 📱 APK | [Releases → `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest) |
+| 🎬 Demo video | _link to be added_ |
+| 🧪 Tests | `npm test`: 10 unit tests on pricing, rates, token risk and address safety |
+
+---
+
+## The problem
+
+An importer in Caracas buys pumps in yuan, pays freight in dollars and sells in bolívares. On 11 Dec 2026 the official rate (BCV) was **939 Bs/USD**. The market rate was **1,080 Bs/USD**, a gap of 14.9%.
+
+- Prices must be shown at the official rate. Restocking costs the market rate. A 25% margin on paper can be 8% in reality, or negative.
+- Restock money gets spent before the next order. Behavioral economics calls this mental accounting: money with no label gets used for anything.
+- Paying the supplier means banks, SWIFT delays or USDT on the wrong network. "Address poisoning" alone caused 270M attempts and $83.8M stolen (USENIX Security 2025).
+
+The same gap shows up elsewhere. Measured live by Kasa on 11 Dec 2026:
+
+| Country | Official | Market (P2P) | Gap |
+|---|---|---|---|
+| 🇪🇹 Ethiopia | 160.5 ETB | 193.6 ETB | 20.6% |
+| 🇻🇪 Venezuela | 939.3 VES | 1,079.7 VES | 14.9% |
+| 🇳🇬 Nigeria | 1,375.7 NGN | 1,498.3 NGN | 8.9% |
+| 🇦🇷 Argentina | 1,628.9 ARS | 1,769.4 ARS | 8.6% |
+| 🇧🇴 Bolivia | 12.05 BOB | 12.00 BOB | ~0% (inflation mode) |
+
+## What Kasa does
+
+| Module | What it does |
+|---|---|
+| **Costear** (Landed cost) | Takes the supplier invoice in CNY / EUR / TRY / AED / INR / HKD / USD, plus freight, duty on CIF, other costs and units. Returns the real unit cost in USD and a price at your target margin. It also shows the margin you keep if paid in USD and if paid in local currency. |
+| **Vender** (POS) | Barcode scanner, cart, and prices shown in USD and in local currency **at the official rate only**. The market rate is never shown to customers. |
+| **Cobrar** (Checkout) | Mixed payment: USDC through a **Solana Pay QR**, on-chain detection with a push notification, cash USD, and local currency. Any other token is first checked by the **token scanner** using CoinGecko liquidity and security data: accept, accept with a discount, or reject. Change can be paid in USDC by scanning the customer's wallet. Shareable receipt with explorer links. |
+| **Reponer** (Restock fund) | Every sale earmarks the cost of goods sold into a "next order" fund. Kasa warns when your USDC balance is below the fund. It also monitors the USDC and USDT peg. |
+| **Pagar** (Supplier payments) | Saved supplier wallets with a **network detector** (Solana / Tron / EVM / Bitcoin) and a **look-alike address blocker**. A mandatory **$1 test payment** comes before the first order. You sign in the wallet (fingerprint on Seeker's Seed Vault) and get a shareable proof of payment with the invoice number and documents. |
+| **Mi plata** (My money) | "Loss avoided" panel and daily cash close. **Proteger** swaps received tokens to USDC through Jupiter. **Invertir** moves USDC to SOL, capped at 10% of free USDC. **Exit to local currency** links to P2P.me and MoneyGram. Country presets switch dual-rate or inflation mode automatically when the gap passes 5%. |
+
+## How the CoinGecko API is used
+
+CoinGecko data is at the core of three modules, and screens that show it carry a "Datos de precios por CoinGecko" credit. All calls with a key go through the **Kasa API** (`worker/`, a Cloudflare Worker), so **no API key ships in the APK**.
+
+| Endpoint | Used for | Where |
+|---|---|---|
+| `GET /simple/price?ids=usd-coin,tether&vs_currencies=usd,<local>,cny,eur,try,aed,inr,hkd&include_24hr_change=true` | Official reference rate for NGN, ARS, ETB, EGP, KES, GHS, PKR, TRY, COP, BOB. Supplier-currency FX for landed cost. USDC and USDT peg monitor. | `shared/rates.ts` → Costear, Vender, Reponer |
+| `GET /onchain/networks/solana/tokens/{mint}` | Token price, `total_reserve_in_usd` (pool liquidity) and 24h volume, used by the token scanner | `shared/token-check.ts` → Cobrar |
+| `GET /onchain/networks/solana/tokens/{mint}/info` | `gt_score`, mint authority, freeze authority, holder count and top-10 concentration, used for the accept / discount / reject verdict | `shared/token-check.ts` → Cobrar |
+| `GET /onchain/simple/networks/solana/token_price/{mints}` | USD value of volatile tokens in the merchant's wallet before "Proteger" | `worker` `/prices` → Mi plata |
+
+Venezuela's official and parallel rates come from DolarApi, because CoinGecko does not list VES. Market (P2P) rates come from CriptoYa and Yadio. If the Kasa API can't be reached, the app falls back to the keyless `/simple/price` endpoint. The token scanner needs the key and says so instead of guessing.
+
+**Token-scanner rules** (`shared/token-check.ts`, unit-tested):
+
+- Allowlisted stablecoins are accepted at par.
+- Liquidity under $10k: reject.
+- Liquidity under $100k: discount.
+- Estimated price impact above 10%: reject.
+- Freeze authority: reject.
+- Mint authority, top-10 holders above 80%, or GT score under 30: added discount.
+- Total discount of 15% or more: reject.
+
+## How Solana Mobile is used
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-web3js`, which wraps MWA). Connect, `signAndSendTransactions` for supplier payments, USDC change and Jupiter swaps. On Seeker this opens **Seed Vault** and the merchant confirms with fingerprint or PIN.
+- **Solana Pay** transfer requests (`solana:<recipient>?amount&spl-token&reference&label&message`). A unique `reference` key is detected with `getSignaturesForAddress`, and the credited amount is checked against parsed token balances.
+- **SPL Token** `transferChecked` with idempotent ATA creation, plus an **SPL Memo** carrying the invoice or test-payment label.
+- A native Android app built with Expo SDK 58 and React Native. Uses the camera through `expo-camera` (barcodes and QR) and local notifications through `expo-notifications` for "payment received".
+- Network switch: Devnet (test USDC `4zMMC9…ncDU`) and Mainnet. Jupiter swaps are mainnet-only, and the app says so.
+
+## Works today vs roadmap
+
+**Works today (in this repo):** everything in the module table above.
+
+- The local store (AsyncStorage) holds products, sales, suppliers and the fund.
+- Rates are live for 11 countries.
+
+**Roadmap (not claimed as built):**
+
+- Seeker Genesis Token verification. It needs SIWS and a server-side check.
+- OCR for supplier invoices.
+- Cross-chain payouts to suppliers on Tron. Today Kasa detects Tron addresses and **blocks** them rather than bridging.
+- Multi-device sync and an employee role.
+- Real price-update rules per product category.
+- dApp Store publishing.
+
+## Run it
+
+```bash
+npm install
+cp .env.example .env          # set EXPO_PUBLIC_KASA_API_URL (optional: app falls back to public data)
+npm test                      # unit tests for shared logic
+npx expo run:android          # dev build on a device/emulator with a wallet app (e.g. Seed Vault, Phantom, Solflare)
+```
+
+**Kasa API (CoinGecko proxy):**
+
+```bash
+cd worker
+npx wrangler secret put COINGECKO_API_KEY   # your Demo or Analyst key
+npm run deploy                               # → https://kasa-api.<you>.workers.dev
+```
+
+Set `COINGECKO_PLAN=demo` in `wrangler.toml` for a free Demo key, or `pro` for Analyst and above.
+
+**APK:** push a tag (`git tag v0.1.0 && git push --tags`), or run the **Android APK** workflow by hand. GitHub Actions builds `kasa.apk` and attaches it to the Release. To bake the API URL in, set the repo variable `EXPO_PUBLIC_KASA_API_URL`.
+
+**Try the demo on devnet:**
+
+1. Get devnet SOL and devnet USDC from [faucet.circle.com](https://faucet.circle.com).
+2. Add a product in Costear.
+3. Sell it and charge with the QR.
+4. Pay from a second wallet.
+
+## Project layout
+
+```
+app/              expo-router screens: (tabs)/index Vender, costear, fondo, proveedores, plata; cobrar, producto, proveedor, pagar, scanner
+lib/              api client, store, Solana Pay + SPL transfers, Jupiter, notifications, scanner bus
+shared/           pure, unit-tested logic shared by app and worker: rates, pricing, token-check, address safety, country presets
+worker/           Cloudflare Worker (Kasa API) — keeps the CoinGecko key server-side
+```
+
+## Design grounded in research
+
+- **Mental accounting and earmarking** (Thaler 1999; Soman & Cheema 2011). The automatic restock fund gives money a label so it isn't spent on other things.
+- **Defaults** (Madrian & Shea 2001). Setting aside 100% of COGS is on by default.
+- **Money illusion and menu costs** (Levy et al. 1997). Prices are set in USD and converted automatically to the official rate.
+- **Prospect theory and loss aversion** (Kahneman & Tversky). The app frames the outcome as "loss avoided", not "gain".
+- **Address poisoning** (USENIX Security 2025). Look-alike check plus a $1 test payment.
+- **Overtrading** (Barber & Odean 2000). Investing is capped at 10% of free USDC.
+
+The full proposal and validation plan (hypotheses H1–H6 and the interview script) is not in this repo. Validation interviews are planned; **no user results are claimed yet**.
+
+## License
+
+Apache-2.0. Price data by [CoinGecko](https://www.coingecko.com/en/api).

@@ -1,0 +1,52 @@
+import { StyleSheet } from 'react-native'
+
+export const colors = {
+  bg: '#F6F4EE',
+  card: '#FFFFFF',
+  ink: '#14201B',
+  muted: '#5B6B63',
+  line: '#E2DED3',
+  brand: '#0B3D2E',
+  brandSoft: '#DDEBE3',
+  accent: '#E8A33D',
+  danger: '#B3261E',
+  dangerSoft: '#F9DEDC',
+  warn: '#8A5A00',
+  warnSoft: '#FCEFD3',
+  success: '#1B6B30',
+  successSoft: '#DDF2E1',
+}
+
+export const appStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  scroll: { padding: 16, gap: 12, paddingBottom: 48 },
+  stack: { gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  title: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  h2: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  text: { fontSize: 15, color: colors.ink },
+  muted: { fontSize: 13, color: colors.muted },
+  big: { fontSize: 30, fontWeight: '800', color: colors.ink },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    backgroundColor: '#FFF',
+    color: colors.ink,
+  },
+  label: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  textDanger: { color: colors.danger },
+  textSuccess: { color: colors.success },
+})
