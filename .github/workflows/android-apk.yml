@@ -14,6 +14,8 @@ jobs:
     env:
       EXPO_PUBLIC_KASA_API_URL: ${{ vars.EXPO_PUBLIC_KASA_API_URL }}
       EXPO_PUBLIC_MAINNET_RPC: ${{ vars.EXPO_PUBLIC_MAINNET_RPC }}
+      # ubuntu-latest ships the Android SDK preinstalled
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,7 +26,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - run: npm install --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm test
