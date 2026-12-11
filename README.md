@@ -10,7 +10,7 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 |---|---|
 | 📱 APK | [Releases → `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest) |
 | 🎬 Demo video | _link to be added_ |
-| 🧪 Tests | `npm test`: 10 unit tests on pricing, rates, token risk and address safety |
+| 🧪 Tests | `npm test`: 19 unit tests on pricing, rates, token risk, address safety, yield planning and cross-chain quotes |
 
 ---
 
@@ -39,8 +39,8 @@ The same gap shows up elsewhere. Measured live by Kasa on 11 Dec 2026:
 | **Costear** (Landed cost) | Takes the supplier invoice in CNY / EUR / TRY / AED / INR / HKD / USD, plus freight, duty on CIF, other costs and units. Returns the real unit cost in USD and a price at your target margin. It also shows the margin you keep if paid in USD and if paid in local currency. |
 | **Vender** (POS) | Barcode scanner, cart, and prices shown in USD and in local currency **at the official rate only**. The market rate is never shown to customers. |
 | **Cobrar** (Checkout) | Mixed payment: USDC through a **Solana Pay QR**, on-chain detection with a push notification, cash USD, and local currency. Any other token is first checked by the **token scanner** using CoinGecko liquidity and security data: accept, accept with a discount, or reject. Change can be paid in USDC by scanning the customer's wallet. Shareable receipt with explorer links. |
-| **Reponer** (Restock fund) | Every sale earmarks the cost of goods sold into a "next order" fund. Kasa warns when your USDC balance is below the fund. It also monitors the USDC and USDT peg. |
-| **Pagar** (Supplier payments) | Saved supplier wallets with a **network detector** (Solana / Tron / EVM / Bitcoin) and a **look-alike address blocker**. A mandatory **$1 test payment** comes before the first order. You sign in the wallet (fingerprint on Seeker's Seed Vault) and get a shareable proof of payment with the invoice number and documents. |
+| **Reponer** (Restock fund) | Every sale earmarks the cost of goods sold into a "next order" fund. Kasa warns when your USDC balance is below the fund. It also monitors the USDC and USDT peg. **Fondo que rinde:** until the supplier payment date, the fund earns lending yield. Kasa shows a live multi-protocol APY comparison (Jupiter Lend, Kamino and others via DefiLlama, base APY only) and deposits into Jupiter Lend Earn for each stablecoin you hold, choosing the best rate. It keeps a liquid buffer (20% by default), skips vaults with thin withdrawal liquidity, does nothing if the order is due within 3 days, and **withdraws automatically** when you pay the supplier. |
+| **Pagar** (Supplier payments) | Saved supplier wallets with a **network detector** (Solana / Tron / EVM / Bitcoin) and a **look-alike address blocker** that works across networks. A mandatory **$1 test payment** comes before the first order. You sign in the wallet (fingerprint on Seeker's Seed Vault) and get a shareable proof of payment with the invoice number and documents. **Cross-chain payouts:** if the supplier wants USDT on Tron (TRC20), BNB Chain, Polygon or Ethereum, or USDC on Base, you still pay from Solana USDC. Kasa quotes through Relay with `EXACT_OUTPUT`, so the supplier receives **exactly** the invoice amount. You see the fee before signing, and Kasa tracks delivery until the destination transaction lands. |
 | **Mi plata** (My money) | "Loss avoided" panel and daily cash close. **Proteger** swaps received tokens to USDC through Jupiter. **Invertir** moves USDC to SOL, capped at 10% of free USDC. **Exit to local currency** links to P2P.me and MoneyGram. Country presets switch dual-rate or inflation mode automatically when the gap passes 5%. |
 
 ## How the CoinGecko API is used
@@ -72,7 +72,9 @@ Venezuela's official and parallel rates come from DolarApi, because CoinGecko do
 - **Solana Pay** transfer requests (`solana:<recipient>?amount&spl-token&reference&label&message`). A unique `reference` key is detected with `getSignaturesForAddress`, and the credited amount is checked against parsed token balances.
 - **SPL Token** `transferChecked` with idempotent ATA creation, plus an **SPL Memo** carrying the invoice or test-payment label.
 - A native Android app built with Expo SDK 58 and React Native. Uses the camera through `expo-camera` (barcodes and QR) and local notifications through `expo-notifications` for "payment received".
-- Network switch: Devnet (test USDC `4zMMC9…ncDU`) and Mainnet. Jupiter swaps are mainnet-only, and the app says so.
+- Network switch: Devnet (test USDC `4zMMC9…ncDU`) and Mainnet. Jupiter swaps, Jupiter Lend yield and cross-chain payouts are mainnet-only, and the app says so.
+- **Jupiter Lend Earn** (`lite-api.jup.ag/lend/v1/earn/{tokens,positions,deposit,withdraw}`) returns unsigned transactions that the merchant signs over MWA. Several deposits are signed in a single wallet prompt.
+- **Relay** (`api.relay.link/quote/v2`, `/intents/status/v3`) returns Solana instructions plus address lookup tables. Kasa compiles them into a v0 transaction for MWA. Tested on 11 Dec 2026 against mainnet with a 150 USDT payout: Tron fee $0.99, BNB Chain fee $0.16, transaction 302 bytes.
 
 ## Works today vs roadmap
 
@@ -85,7 +87,8 @@ Venezuela's official and parallel rates come from DolarApi, because CoinGecko do
 
 - Seeker Genesis Token verification. It needs SIWS and a server-side check.
 - OCR for supplier invoices.
-- Cross-chain payouts to suppliers on Tron. Today Kasa detects Tron addresses and **blocks** them rather than bridging.
+- Executing deposits in protocols other than Jupiter Lend. Kamino and others are shown for comparison only.
+- Multi-step cross-chain routes. Kasa only accepts single-transaction Relay routes and refuses the rest.
 - Multi-device sync and an employee role.
 - Real price-update rules per product category.
 - dApp Store publishing.
@@ -135,6 +138,7 @@ worker/           Cloudflare Worker (Kasa API) — keeps the CoinGecko key serve
 - **Prospect theory and loss aversion** (Kahneman & Tversky). The app frames the outcome as "loss avoided", not "gain".
 - **Address poisoning** (USENIX Security 2025). Look-alike check plus a $1 test payment.
 - **Overtrading** (Barber & Odean 2000). Investing is capped at 10% of free USDC.
+- **Liquidity-matched investing.** Yield is tied to the date of the next supplier payment, with a liquid buffer and an automatic withdrawal. Your restock money works but is never locked when the order is due.
 
 The full proposal and validation plan (hypotheses H1–H6 and the interview script) is not in this repo. Validation interviews are planned; **no user results are claimed yet**.
 

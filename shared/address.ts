@@ -48,23 +48,34 @@ export interface AddressWarning {
  * - looks like a saved address (same first/last 4 chars) but is different -> block (poisoning pattern)
  * - same supplier name with a different address -> warn (supplier "changed" wallet)
  */
-export function checkDestination(raw: string, supplierName: string, book: KnownAddress[]): AddressWarning[] {
+export function checkDestination(
+  raw: string,
+  supplierName: string,
+  book: KnownAddress[],
+  opts: { allowCrossChain?: boolean } = {},
+): AddressWarning[] {
   const address = extractAddress(raw)
   const net = detectNetwork(address)
   const out: AddressWarning[] = []
-  if (net !== 'solana') {
+  const crossChainOk = opts.allowCrossChain && (net === 'tron' || net === 'evm')
+  if (net !== 'solana' && !crossChainOk) {
     out.push({
       level: 'block',
       message:
         net === 'unknown'
           ? 'No reconozco esta dirección. No envíes fondos.'
-          : `Esta dirección es de ${NETWORK_LABEL[net]}, no de Solana. Si envías USDC por Solana, se pierde.`,
+          : net === 'bitcoin'
+            ? 'Kasa no paga a direcciones de Bitcoin. Pide al proveedor una wallet de USDT (Tron, BNB Chain) o de Solana.'
+            : `Esta dirección es de ${NETWORK_LABEL[net]}, no de Solana. Si envías USDC por Solana, se pierde.`,
     })
     return out
   }
   for (const k of book) {
     if (k.address === address) continue
-    const sameEnds = k.address.slice(0, 4) === address.slice(0, 4) && k.address.slice(-4) === address.slice(-4)
+    const sameEnds =
+      k.address.slice(0, 4).toLowerCase() === address.slice(0, 4).toLowerCase() &&
+      k.address.slice(-4).toLowerCase() === address.slice(-4).toLowerCase()
+    if (k.address.toLowerCase() === address.toLowerCase()) continue
     if (sameEnds) {
       out.push({
         level: 'block',

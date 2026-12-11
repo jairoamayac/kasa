@@ -60,6 +60,8 @@ export interface Supplier {
   verified: boolean
   createdAt: number
   lastPaidAt?: number
+  /** Cross-chain payout route id (see shared/crosschain.ts). Undefined = native Solana USDC. */
+  payoutRoute?: string
 }
 
 export interface SupplierPayment {
@@ -71,6 +73,12 @@ export interface SupplierPayment {
   signature: string
   note?: string
   docs?: string
+  /** Cross-chain payouts: route, Relay request id, amount debited in USDC and destination tx. */
+  route?: string
+  requestId?: string
+  paidUsdc?: number
+  destTx?: string
+  status?: string
 }
 
 export interface Settings {
@@ -79,6 +87,10 @@ export interface Settings {
   reservePct: number
   fundGoalUsd: number
   fundLabel: string
+  /** Days until the next supplier payment (drives the restock-fund yield plan). */
+  daysToOrder: number
+  /** Share of the fund that always stays liquid in the wallet. */
+  liquidBufferPct: number
 }
 
 export interface KasaState {
@@ -98,6 +110,8 @@ const DEFAULT_STATE: KasaState = {
     reservePct: 100,
     fundGoalUsd: 5000,
     fundLabel: 'Próximo pedido',
+    daysToOrder: 30,
+    liquidBufferPct: 20,
   },
   products: [],
   sales: [],
@@ -121,7 +135,8 @@ interface KasaApi extends KasaState {
   attachChange(saleId: string, signature: string): void
   upsertSupplier(s: Omit<Supplier, 'id' | 'createdAt' | 'verified'> & { id?: string; verified?: boolean }): Supplier
   deleteSupplier(id: string): void
-  recordSupplierPayment(p: Omit<SupplierPayment, 'id' | 'ts'>): void
+  recordSupplierPayment(p: Omit<SupplierPayment, 'id' | 'ts'>): string
+  updateSupplierPayment(id: string, p: Partial<SupplierPayment>): void
   adjustFund(deltaUsd: number): void
   resetAll(): void
 }
@@ -212,14 +227,22 @@ export function KasaProvider({ children }: PropsWithChildren) {
         return supplier
       },
       deleteSupplier: (id) => update((st) => ({ ...st, suppliers: st.suppliers.filter((x) => x.id !== id) })),
-      recordSupplierPayment: (p) =>
+      recordSupplierPayment: (p) => {
+        const id = uid()
         update((st) => ({
           ...st,
-          supplierPayments: [{ ...p, id: uid(), ts: Date.now() }, ...st.supplierPayments],
+          supplierPayments: [{ ...p, id, ts: Date.now() }, ...st.supplierPayments],
           suppliers: st.suppliers.map((x) =>
             x.id === p.supplierId ? { ...x, lastPaidAt: Date.now(), verified: x.verified || p.kind === 'test' } : x,
           ),
           fundUsd: p.kind === 'order' ? Math.max(0, st.fundUsd - p.amountUsd) : st.fundUsd,
+        }))
+        return id
+      },
+      updateSupplierPayment: (id, p) =>
+        update((st) => ({
+          ...st,
+          supplierPayments: st.supplierPayments.map((x) => (x.id === id ? { ...x, ...p } : x)),
         })),
       adjustFund: (delta) => update((st) => ({ ...st, fundUsd: Math.max(0, st.fundUsd + delta) })),
       resetAll: () => {

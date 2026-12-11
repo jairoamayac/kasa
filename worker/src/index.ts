@@ -5,9 +5,11 @@
  * GET /rates?cc=VE                       -> official vs market rate, gap, mode, supplier FX, stablecoin pegs
  * GET /token-check?mint=<mint>&amount=10 -> merchant-protection verdict for accepting a token
  * GET /prices?mints=a,b,c                -> on-chain USD prices for Solana mints
+ * GET /yields                           -> stablecoin vaults: Jupiter Lend (executable) + DefiLlama comparison
  */
 import { buildRatesSnapshot } from '../../shared/rates'
 import { evaluateToken, fetchOnchainPrices, fetchTokenFacts } from '../../shared/token-check'
+import { parseJupiterEarnTokens, parseLlamaPools } from '../../shared/yield'
 
 export interface Env {
   COINGECKO_API_KEY?: string
@@ -96,6 +98,19 @@ export default {
             fetchOnchainPrices(mints, coingecko(env)),
           )
           return json({ prices, attribution: 'Data by CoinGecko' }, 200, env)
+        }
+
+        case '/yields': {
+          const body = await cached('yields', 10 * 60_000, async () => {
+            const [jup, llama] = await Promise.all([
+              fetchJson('https://lite-api.jup.ag/lend/v1/earn/tokens').catch(() => []),
+              fetchJson('https://yields.llama.fi/pools').catch(() => ({ data: [] })),
+            ])
+            const executable = parseJupiterEarnTokens(jup)
+            const compare = parseLlamaPools(llama).filter((v) => v.protocol !== 'Jupiter Lend')
+            return { vaults: [...executable, ...compare], sources: ['Jupiter Lend', 'DefiLlama'], fetchedAt: Date.now() }
+          })
+          return json(body, 200, env)
         }
 
         default:

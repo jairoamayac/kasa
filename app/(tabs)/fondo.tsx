@@ -7,8 +7,10 @@ import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
 import { getBalances } from '@/lib/solana'
+import { fetchPositions } from '@/lib/earn'
 import { pct, usd } from '@/lib/format'
 import { Card, CoinGeckoAttribution, Field, Notice, Pill, Stat } from '@/components/ui'
+import { FundYield } from '@/components/fund-yield'
 
 export default function FundScreen() {
   const { fundUsd, settings, updateSettings, sales } = useKasa()
@@ -24,8 +26,14 @@ export default function FundScreen() {
     refetchInterval: 30_000,
   })
   const usdcBalance = bal.data?.tokens.find((t) => t.mint === usdc.mint)?.amount ?? 0
+  const positions = useQuery({
+    queryKey: ['earn-positions', account?.publicKey.toBase58()],
+    queryFn: () => fetchPositions(account!.publicKey.toBase58()),
+    enabled: !!account && selectedNetwork.id === 'solana:mainnet',
+  })
+  const inYield = (positions.data ?? []).reduce((s, p) => s + p.underlyingUi, 0)
   const progress = settings.fundGoalUsd > 0 ? Math.min(1, fundUsd / settings.fundGoalUsd) : 0
-  const uncovered = account && fundUsd > usdcBalance + 0.01
+  const uncovered = account && fundUsd > usdcBalance + inYield + 0.01
   const peg = rates?.pegs.usdc
   const pegAlert = peg && Math.abs(peg.usd - 1) > 0.01
 
@@ -55,11 +63,13 @@ export default function FundScreen() {
         </View>
         {uncovered ? (
           <Notice tone="warn">
-            Tu fondo dice {usd(fundUsd)} pero solo tienes {usd(usdcBalance)} en USDC. Gastaste plata del pedido: repón antes de que
+            Tu fondo dice {usd(fundUsd)} pero solo tienes {usd(usdcBalance + inYield)} entre wallet y rendimiento. Gastaste plata del pedido: repón antes de que
             llegue la factura.
           </Notice>
         ) : null}
       </Card>
+
+      <FundYield />
 
       <Card>
         <View style={appStyles.between}>
