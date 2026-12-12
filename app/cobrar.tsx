@@ -156,7 +156,7 @@ export default function CheckoutScreen() {
   }
 
   function finish() {
-    const prot = protectionForSale(payments, official, market)
+    const prot = protectionForSale(payments, official, market, changeUsd)
     const s = kasa.recordSale({
       items: cart,
       totalUsd: total,

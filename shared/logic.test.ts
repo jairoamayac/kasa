@@ -140,3 +140,14 @@ test('token check: stablecoins at par, illiquid rejected, risky discounted', () 
   const frozen = evaluateToken({ mint: SOL_A, priceUsd: 1, liquidityUsd: 5_000_000, freezeAuthority: 'xyz' }, 20)
   assert.equal(frozen.verdict, 'reject')
 })
+
+test('change handed back is not counted as protected or as cash kept', async () => {
+  const { protectionForSale: p, netByMethod } = await import('./pricing')
+  // $37.34 sale paid with $40 cash, $2.66 change; official 939.32, market 1092.43
+  const r = p([{ method: 'cash_usd', amountUsd: 40 }], 939.32, 1092.43, 2.66)
+  assert.ok(Math.abs(r.avoidedUsd - 37.34 * (1 - 939.32 / 1092.43)) < 1e-9)
+  assert.equal(r.incurredUsd, 0)
+  const n = netByMethod([{ method: 'cash_usd', amountUsd: 40 }, { method: 'usdc', amountUsd: 5 }], 2.66)
+  assert.ok(Math.abs(n.cash_usd - 37.34) < 1e-9)
+  assert.equal(n.usdc, 5)
+})

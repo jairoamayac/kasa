@@ -63,8 +63,8 @@ export default function FundScreen() {
         </View>
         {uncovered ? (
           <Notice tone="warn">
-            Tu fondo dice {usd(fundUsd)} pero solo tienes {usd(usdcBalance + inYield)} entre wallet y rendimiento. Gastaste plata del pedido: repón antes de que
-            llegue la factura.
+            Tu fondo es {usd(fundUsd)} pero en USDC (wallet + rendimiento) tienes {usd(usdcBalance + inYield)}. Si cobraste en efectivo o
+            en moneda local, pasa esa parte a USDC para protegerla; si la gastaste, repón antes de que llegue la factura.
           </Notice>
         ) : null}
       </Card>

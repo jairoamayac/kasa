@@ -12,6 +12,7 @@ import { getBalances } from '@/lib/solana'
 import { buildSwapTx, quoteSwap } from '@/lib/jupiter'
 import { num, pct, usd } from '@/lib/format'
 import { COUNTRIES } from '@/shared/countries'
+import { netByMethod } from '@/shared/pricing'
 import { shortAddress } from '@/shared/address'
 import { RateBanner } from '@/components/rate-banner'
 import { Btn, Card, CoinGeckoAttribution, Field, Notice, Segmented, Stat } from '@/components/ui'
@@ -48,8 +49,11 @@ export default function MoneyScreen() {
   today.setHours(0, 0, 0, 0)
   const todaySales = sales.filter((s) => s.ts >= today.getTime())
   const byMethod = todaySales
-    .flatMap((s) => s.payments)
-    .reduce<Record<string, number>>((m, p) => ({ ...m, [p.method]: (m[p.method] ?? 0) + p.amountUsd }), {})
+    .map((s) => netByMethod(s.payments, s.changeSignature ? 0 : s.changeUsd))
+    .reduce<Record<string, number>>((m, n) => {
+      for (const [k, v] of Object.entries(n)) m[k] = (m[k] ?? 0) + v
+      return m
+    }, {})
   const avoidedAll = sales.reduce((s, x) => s + x.avoidedUsd, 0)
   const incurredAll = sales.reduce((s, x) => s + x.incurredUsd, 0)
   const avoidedToday = todaySales.reduce((s, x) => s + x.avoidedUsd, 0)

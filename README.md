@@ -14,6 +14,14 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 
 ---
 
+## Screenshots
+
+Real app running on an Android 15 emulator (Pixel 7), 12 Dec 2026: live rates, devnet wallet through Mobile Wallet Adapter, and a mainnet cross-chain quote.
+
+| Landed cost (CNY invoice) | POS with official rate | Solana Pay QR | Supplier on Tron |
+|---|---|---|---|
+| <img src="docs/screenshots/1-costear.png" width="200"> | <img src="docs/screenshots/2-vender.png" width="200"> | <img src="docs/screenshots/3-cobrar-qr.png" width="200"> | <img src="docs/screenshots/4-pagar-tron.png" width="200"> |
+
 ## The problem
 
 An importer in Caracas buys pumps in yuan, pays freight in dollars and sells in bolívares. On 11 Dec 2026 the official rate (BCV) was **939 Bs/USD**. The market rate was **1,080 Bs/USD**, a gap of 14.9%.

@@ -72,7 +72,8 @@ export function FundYield() {
   const withdrawAll = () =>
     signAll((signer) => Promise.all((positions.data ?? []).map((p) => buildEarnWithdraw(p.assetMint, signer, Math.floor(p.underlyingUi * 1e6) / 1e6))))
 
-  const best = (vaults.data ?? []).slice().sort((a, b) => b.apyPct - a.apyPct)
+  // Vaults Kasa can actually use come first, then the market comparison.
+  const best = (vaults.data ?? []).slice().sort((a, b) => Number(b.executable) - Number(a.executable) || b.apyPct - a.apyPct)
 
   return (
     <Card>

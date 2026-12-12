@@ -72,16 +72,37 @@ export function protectionForSale(
   payments: SalePayment[],
   official: number | null,
   market: number | null,
+  changeUsd = 0,
 ): { avoidedUsd: number; incurredUsd: number } {
   if (!official || !market || market <= official) return { avoidedUsd: 0, incurredUsd: 0 }
   const lossFactor = 1 - official / market
-  let avoided = 0
-  let incurred = 0
+  let usdBase = 0
+  let localBase = 0
   for (const p of payments) {
-    if (p.method === 'local') incurred += p.amountUsd * lossFactor
-    else avoided += p.amountUsd * lossFactor
+    if (p.method === 'local') localBase += p.amountUsd
+    else usdBase += p.amountUsd
   }
-  return { avoidedUsd: avoided, incurredUsd: incurred }
+  // Change handed back does not count as sold: take it off the USD-denominated part first.
+  const change = Math.max(0, changeUsd)
+  const usdNet = Math.max(0, usdBase - change)
+  const localNet = Math.max(0, localBase - Math.max(0, change - usdBase))
+  return { avoidedUsd: usdNet * lossFactor, incurredUsd: localNet * lossFactor }
+}
+
+/** Net amount kept per payment method after handing back change (change comes out of cash USD first). */
+export function netByMethod(payments: SalePayment[], changeUsd = 0): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const p of payments) out[p.method] = (out[p.method] ?? 0) + p.amountUsd
+  let change = Math.max(0, changeUsd)
+  for (const m of ['cash_usd', 'usdc', 'token', 'local']) {
+    if (change <= 0) break
+    const take = Math.min(out[m] ?? 0, change)
+    if (take > 0) {
+      out[m] -= take
+      change -= take
+    }
+  }
+  return out
 }
 
 /** Remaining amount due after partial payments (never negative). Positive change means change is owed. */
