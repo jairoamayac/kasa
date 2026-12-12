@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Alert, Linking, ScrollView, Text, View } from 'react-native'
+import { Alert, Linking, Text, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { appStyles, colors } from '@/constants/app-styles'
+import { appStyles, colors, F } from '@/constants/app-styles'
 import { SOL_MINT, STABLES, usdcFor } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
@@ -15,7 +15,23 @@ import { COUNTRIES } from '@/shared/countries'
 import { netByMethod } from '@/shared/pricing'
 import { shortAddress } from '@/shared/address'
 import { RateBanner } from '@/components/rate-banner'
-import { Btn, Card, CoinGeckoAttribution, Field, Notice, Segmented, Stat } from '@/components/ui'
+import {
+  Avatar,
+  Body,
+  Btn,
+  Card,
+  CoinGeckoAttribution,
+  Eyebrow,
+  Field,
+  Hero,
+  Num,
+  Pill,
+  Row,
+  SectionHeader,
+  Segmented,
+  Stat,
+  TabScreen,
+} from '@/components/ui'
 
 /** Max share of free (non-earmarked) USDC the app lets the merchant move into SOL. Guardrail, not advice. */
 const INVEST_CAP = 0.1
@@ -77,103 +93,136 @@ export default function MoneyScreen() {
     await bal.refetch()
   }
 
+  const METHOD: Record<string, [string, string, keyof typeof import('@expo/vector-icons').Ionicons.glyphMap]> = {
+    usdc: ['USDC', colors.mintSoft, 'qr-code-outline'],
+    token: ['Otros tokens', colors.lilac, 'swap-horizontal'],
+    cash_usd: ['Efectivo USD', colors.butter, 'cash-outline'],
+    local: [country.currency, colors.peach, 'business-outline'],
+  }
+  const todayTotal = todaySales.reduce((s, x) => s + x.totalUsd, 0)
+
   return (
-    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
+    <TabScreen title="Mi plata" subtitle="solo para ti">
+      <Hero tone="sun" art="shield" artSize={100}>
+        <Eyebrow style={{ color: 'rgba(26,11,0,0.6)' }}>Pérdida evitada hoy</Eyebrow>
+        <Num size={54} style={{ color: colors.sunInk }}>{usd(avoidedToday)}</Num>
+        <Text style={{ fontFamily: F.sb, fontSize: 14, lineHeight: 20, color: 'rgba(26,11,0,0.75)' }}>
+          Lo que habrías perdido cobrando en {country.currency} a tasa oficial y reponiendo a tasa de mercado.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <View style={{ backgroundColor: colors.sunInk, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <Text style={{ color: '#FFF', fontFamily: F.b, fontSize: 13 }}>Desde que usas Kasa: {usd(avoidedAll)}</Text>
+          </View>
+          {incurredAll > 0 ? (
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.55)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text style={{ color: colors.sunInk, fontFamily: F.b, fontSize: 13 }}>Perdido en moneda local: {usd(incurredAll)}</Text>
+            </View>
+          ) : null}
+        </View>
+      </Hero>
+
       <RateBanner ownerView />
 
+      <SectionHeader title="Cierre de caja de hoy" />
       <Card>
-        <Text style={appStyles.h2}>Tu margen protegido</Text>
-        <View style={appStyles.row}>
-          <Stat label="Pérdida evitada hoy" value={usd(avoidedToday)} />
-          <Stat label="Desde que usas Kasa" value={usd(avoidedAll)} />
+        <View style={appStyles.between}>
+          <Stat label={`${todaySales.length} ${todaySales.length === 1 ? 'venta' : 'ventas'} hoy`} value={usd(todayTotal)} size={30} />
+          <Pill icon="today-outline" text={new Date().toLocaleDateString()} tone="ink" />
         </View>
-        <Text style={appStyles.muted}>
-          Lo que habrías perdido si esas ventas se cobraban en {country.currency} a tasa oficial y reponías a tasa de mercado.
-        </Text>
-        {incurredAll > 0 ? <Notice tone="warn">Perdido por cobros en moneda local: {usd(incurredAll)}</Notice> : null}
+        {Object.entries(byMethod).length === 0 ? <Text style={appStyles.muted}>Aún no hay ventas hoy.</Text> : null}
+        {Object.entries(byMethod).map(([m, v], i, arr) => {
+          const [label, bg, icon] = METHOD[m] ?? [m, colors.paper2, 'ellipse-outline']
+          return (
+            <Row
+              key={m}
+              last={i === arr.length - 1}
+              left={<Avatar icon={icon} bg={bg} size={38} />}
+              title={label}
+              sub={todayTotal > 0 ? `${Math.round((v / todayTotal) * 100)}% de lo cobrado` : undefined}
+              right={<Text style={{ fontFamily: F.b, fontSize: 16, color: colors.ink }}>{usd(v)}</Text>}
+            />
+          )
+        })}
       </Card>
 
+      <SectionHeader title="Wallet" />
       <Card>
-        <Text style={appStyles.h2}>Cierre de caja de hoy</Text>
-        <Text style={appStyles.text}>
-          {todaySales.length} ventas · {usd(todaySales.reduce((s, x) => s + x.totalUsd, 0))}
-        </Text>
-        {Object.entries(byMethod).map(([m, v]) => (
-          <Text key={m} style={appStyles.muted}>
-            {{ usdc: 'USDC', token: 'Otros tokens', cash_usd: 'Efectivo USD', local: country.currency }[m] ?? m}: {usd(v)}
-          </Text>
-        ))}
-      </Card>
-
-      <Card>
-        <Text style={appStyles.h2}>Wallet</Text>
         {account ? (
           <>
-            <Text style={appStyles.text}>{shortAddress(account.publicKey.toBase58(), 6)}</Text>
             <View style={appStyles.row}>
-              <Stat label="USDC" value={usd(usdcBalance)} sub={`Libre: ${usd(freeUsdc)}`} />
-              <Stat label="SOL" value={bal.data ? bal.data.sol.toFixed(4) : '—'} sub={selectedNetwork.label} />
+              <Avatar icon="wallet" bg={colors.mintSoft} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={appStyles.h2}>{shortAddress(account.publicKey.toBase58(), 6)}</Text>
+                <Text style={appStyles.muted}>Conectada con Mobile Wallet Adapter</Text>
+              </View>
+              <Pill text={selectedNetwork.label} tone={isMainnet ? 'success' : 'warn'} />
             </View>
-            <Btn title="Desconectar" tone="ghost" onPress={disconnect} />
+            <View style={[appStyles.row, { alignItems: 'flex-start', backgroundColor: colors.paper, borderRadius: 18, padding: 14 }]}>
+              <Stat label="USDC" value={usd(usdcBalance)} sub={`Libre: ${usd(freeUsdc)}`} size={22} />
+              <Stat label="SOL" value={bal.data ? bal.data.sol.toFixed(4) : '—'} sub="para comisiones" size={22} />
+            </View>
+            <Btn title="Desconectar" tone="ghost" size="sm" onPress={disconnect} />
           </>
         ) : (
-          <Btn title="Conectar wallet (Seed Vault / MWA)" onPress={async () => { await connect() }} />
+          <Btn title="Conectar wallet" tone="ink" icon="finger-print" arrow onPress={async () => { await connect() }} />
         )}
+        <Text style={appStyles.label}>Red</Text>
         <Segmented
           value={selectedNetwork.id}
           onChange={(v) => setSelectedNetwork(networks.find((n) => n.id === v)!)}
           options={networks.map((n) => ({ value: n.id, label: n.label }))}
         />
-        {!isMainnet ? <Text style={appStyles.muted}>Devnet: dinero de prueba. Proteger e Invertir requieren Mainnet.</Text> : null}
+        {!isMainnet ? <Text style={appStyles.muted}>Devnet usa dinero de prueba. Proteger, Invertir, rendimiento y pagos a otras redes requieren Mainnet.</Text> : null}
       </Card>
 
+      <SectionHeader title="Proteger" />
       <Card>
-        <Text style={appStyles.h2}>Proteger</Text>
         <Text style={appStyles.muted}>Convierte a USDC los tokens volátiles que recibiste como pago.</Text>
-        {volatile.length === 0 ? <Text style={appStyles.muted}>No tienes tokens volátiles.</Text> : null}
-        {volatile.slice(0, 8).map((t) => {
+        {volatile.length === 0 ? <Pill icon="checkmark-circle" text="No tienes tokens volátiles" tone="success" /> : null}
+        {volatile.slice(0, 8).map((t, i, arr) => {
           const price = prices.data?.[t.mint]
           return (
-            <View key={t.mint} style={appStyles.between}>
-              <View style={{ flex: 1 }}>
-                <Text style={appStyles.text}>{shortAddress(t.mint)}</Text>
-                <Text style={appStyles.muted}>
-                  {t.amount} {price ? `· ≈ ${usd(t.amount * price)}` : ''}
-                </Text>
-              </View>
-              <Btn
-                title="A USDC"
-                tone="ghost"
-                onPress={() => swap(t.mint, usdc.mint, BigInt(Math.floor(t.amount * 10 ** t.decimals)), 'Proteger en USDC')}
-              />
-            </View>
+            <Row
+              key={t.mint}
+              last={i === arr.length - 1}
+              left={<Avatar text={shortAddress(t.mint)} bg={colors.lilac} size={38} />}
+              title={shortAddress(t.mint)}
+              sub={`${t.amount}${price ? ` · ≈ ${usd(t.amount * price)}` : ''}`}
+              right={
+                <Btn
+                  title="A USDC"
+                  size="sm"
+                  onPress={() => swap(t.mint, usdc.mint, BigInt(Math.floor(t.amount * 10 ** t.decimals)), 'Proteger en USDC')}
+                />
+              }
+            />
           )
         })}
         {volatile.length > 0 ? <CoinGeckoAttribution /> : null}
       </Card>
 
+      <SectionHeader title="Invertir con límite" />
       <Card>
-        <Text style={appStyles.h2}>Invertir (con límite)</Text>
-        <Text style={appStyles.muted}>
-          Kasa solo permite mover hasta el {pct(INVEST_CAP, 0)} de tu USDC libre (fuera del fondo de reposición): máx.{' '}
-          {usd(freeUsdc * INVEST_CAP)}. No es asesoría financiera.
-        </Text>
+        <Body muted>
+          Kasa solo deja mover hasta el {pct(INVEST_CAP, 0)} de tu USDC libre (fuera del fondo de reposición): máx. {usd(freeUsdc * INVEST_CAP)}. No es
+          asesoría financiera.
+        </Body>
         <Field label="Monto USDC a SOL" value={investAmt} onChangeText={setInvestAmt} keyboardType="decimal-pad" />
         <Btn
           title="Comprar SOL"
-          tone="ghost"
+          tone="ink"
           disabled={num(investAmt) <= 0 || num(investAmt) > freeUsdc * INVEST_CAP}
           onPress={() => swap(usdc.mint, SOL_MINT, BigInt(Math.floor(num(investAmt) * 1e6)), 'Comprar SOL')}
         />
       </Card>
 
+      <SectionHeader title={`Salir a ${country.currency}`} />
       <Card>
-        <Text style={appStyles.h2}>Salir a {country.currency}</Text>
-        <Text style={appStyles.muted}>
-          Kasa no custodia ni cambia dinero. Para pasar USDC a {country.currency} usa un servicio P2P o de remesas:
-        </Text>
-        <Btn title="P2P.me" tone="ghost" onPress={() => Linking.openURL('https://p2p.me')} />
-        <Btn title="MoneyGram (USDC a efectivo)" tone="ghost" onPress={() => Linking.openURL('https://www.moneygram.com/')} />
+        <Body muted>Kasa no custodia ni cambia dinero. Para pasar USDC a {country.currency} usa un servicio P2P o de remesas.</Body>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Btn title="P2P.me" tone="ghost" icon="open-outline" onPress={() => Linking.openURL('https://p2p.me')} style={{ flex: 1 }} />
+          <Btn title="MoneyGram" tone="ghost" icon="open-outline" onPress={() => Linking.openURL('https://www.moneygram.com/')} style={{ flex: 1 }} />
+        </View>
         {rates?.market ? (
           <Text style={appStyles.muted}>
             Referencia de mercado: {rates.market.rate.toFixed(2)} {country.currency}/USD ({rates.market.source}). Compara antes de vender.
@@ -181,21 +230,22 @@ export default function MoneyScreen() {
         ) : null}
       </Card>
 
+      <SectionHeader title="Mi negocio" />
       <Card>
-        <Text style={appStyles.h2}>Mi negocio</Text>
-        <Field label="Nombre" value={settings.storeName} onChangeText={(v) => kasa.updateSettings({ storeName: v })} />
+        <Field label="Nombre de la tienda" value={settings.storeName} onChangeText={(v) => kasa.updateSettings({ storeName: v })} />
         <Text style={appStyles.label}>País</Text>
         <Segmented
           value={settings.country}
           onChange={(v) => kasa.updateSettings({ country: v })}
           options={COUNTRIES.map((c) => ({ value: c.code, label: `${c.flag} ${c.code}` }))}
         />
-        <Text style={appStyles.muted}>
-          Brecha &gt; 5% activa el modo dos tasas. Al cliente siempre se le muestra la tasa oficial.
-        </Text>
+        <Text style={appStyles.muted}>Una brecha mayor a 5% activa el modo dos tasas. Al cliente siempre se le muestra la tasa oficial.</Text>
+        <Text style={appStyles.muted}>Fuente de tasas: {rates?.via === 'api' ? 'Kasa API' : 'pública (sin backend)'}</Text>
         <Btn
           title="Borrar datos locales"
-          tone="ghost"
+          tone="danger"
+          size="sm"
+          icon="trash-outline"
           onPress={() =>
             Alert.alert('Borrar todo', 'Se borran productos, ventas y proveedores de este teléfono.', [
               { text: 'Cancelar', style: 'cancel' },
@@ -203,8 +253,7 @@ export default function MoneyScreen() {
             ])
           }
         />
-        <Text style={[appStyles.muted, { color: colors.muted }]}>Fuente de tasas: {rates?.via === 'api' ? 'Kasa API' : 'pública (sin backend)'}</Text>
       </Card>
-    </ScrollView>
+    </TabScreen>
   )
 }

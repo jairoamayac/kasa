@@ -18,9 +18,9 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 
 Real app running on an Android 15 emulator (Pixel 7), 12 Dec 2026: live rates, devnet wallet through Mobile Wallet Adapter, and a mainnet cross-chain quote.
 
-| Landed cost (CNY invoice) | POS with official rate | Solana Pay QR | Supplier on Tron |
+| Sell (official rate only) | Landed cost & rate gap | Checkout | Pay suppliers cross-chain |
 |---|---|---|---|
-| <img src="docs/screenshots/1-costear.png" width="200"> | <img src="docs/screenshots/2-vender.png" width="200"> | <img src="docs/screenshots/3-cobrar-qr.png" width="200"> | <img src="docs/screenshots/4-pagar-tron.png" width="200"> |
+| <img src="docs/screenshots/1-vender.png" width="200"> | <img src="docs/screenshots/2-costear.png" width="200"> | <img src="docs/screenshots/3-cobrar.png" width="200"> | <img src="docs/screenshots/4-pagar.png" width="200"> |
 
 ## The problem
 

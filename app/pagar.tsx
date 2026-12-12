@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Linking, ScrollView, Share, Text, View } from 'react-native'
+import { Linking, Share, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { PublicKey } from '@solana/web3.js'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { appStyles } from '@/constants/app-styles'
+import { appStyles, colors, F } from '@/constants/app-styles'
 import { usdcFor } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
@@ -16,7 +16,7 @@ import { notify } from '@/lib/notify'
 import { checkDestination, NETWORK_LABEL, detectNetwork, shortAddress } from '@/shared/address'
 import { getRoute, ParsedRelayQuote } from '@/shared/crosschain'
 import { withdrawNeeded } from '@/shared/yield'
-import { Btn, Card, Field, Notice, Pill } from '@/components/ui'
+import { Avatar, Body, Btn, Card, Eyebrow, Field, Hero, Notice, Pill, Row, Screen, SectionHeader, StepBadge } from '@/components/ui'
 
 export default function PaySupplierScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -47,9 +47,9 @@ export default function PaySupplierScreen() {
 
   if (!supplier) {
     return (
-      <View style={[appStyles.screen, appStyles.scroll]}>
+      <Screen>
         <Text style={appStyles.text}>Proveedor no encontrado.</Text>
-      </View>
+      </Screen>
     )
   }
   const s = supplier
@@ -170,38 +170,58 @@ export default function PaySupplierScreen() {
   const destLabel = route ? route.label : `USDC · Solana (${selectedNetwork.label})`
 
   return (
-    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll} keyboardShouldPersistTaps="handled">
-      <Card>
-        <View style={appStyles.between}>
-          <Text style={appStyles.h2}>{s.name}</Text>
-          <Pill text={s.verified ? 'Verificado' : 'Sin verificar'} tone={s.verified ? 'success' : 'warn'} />
+    <Screen>
+      <Hero>
+        <View style={appStyles.row}>
+          <Avatar text={s.name} bg={colors.mint} size={52} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontFamily: F.b, fontSize: 22, letterSpacing: -0.6, color: '#FFF' }} numberOfLines={1}>
+              {s.name}
+            </Text>
+            <Pill icon={s.verified ? 'shield-checkmark' : 'alert-circle'} text={s.verified ? 'Verificado' : 'Sin verificar'} tone={s.verified ? 'success' : 'warn'} />
+          </View>
         </View>
-        <Text style={appStyles.muted}>{shortAddress(s.address, 8)} · {NETWORK_LABEL[detectNetwork(s.address)]}</Text>
-        <Text style={appStyles.muted}>Recibe: {destLabel}</Text>
-        {crossChain ? <Pill text="Cross-chain: pagas USDC en Solana" tone="brand" /> : null}
-        <Btn title="Editar" tone="ghost" onPress={() => router.push({ pathname: '/proveedor', params: { id: s.id } })} />
-      </Card>
+        <View style={{ gap: 4 }}>
+          <Eyebrow>Recibe</Eyebrow>
+          <Text style={{ fontFamily: F.b, fontSize: 20, color: '#FFF', letterSpacing: -0.4 }}>{destLabel}</Text>
+          <Text style={{ fontFamily: 'monospace', fontSize: 13, color: colors.onDarkMuted }}>
+            {shortAddress(s.address, 10)} · {NETWORK_LABEL[detectNetwork(s.address)]}
+          </Text>
+        </View>
+        {crossChain ? <Pill icon="git-compare-outline" text="Cross-chain: tú pagas USDC en Solana" tone="brand" /> : null}
+        <Btn title="Editar proveedor" tone="glass" size="sm" icon="create-outline" onPress={() => router.push({ pathname: '/proveedor', params: { id: s.id } })} />
+      </Hero>
 
       {warnings.map((w, i) => (
         <Notice key={i} tone={w.level === 'block' ? 'danger' : 'warn'}>
           {w.message}
         </Notice>
       ))}
-      {crossChain && !isMainnet ? <Notice tone="warn">Los pagos a otras redes solo funcionan en Mainnet.</Notice> : null}
+      {crossChain && !isMainnet ? <Notice tone="warn">Los pagos a otras redes solo funcionan en Mainnet. Cámbiala en Mi plata.</Notice> : null}
 
-      {!s.verified ? (
-        <Card>
-          <Text style={appStyles.h2}>Paso 1: pago de prueba</Text>
-          <Text style={appStyles.text}>
-            Envía $1 y pide al proveedor que confirme el monto exacto. Así sabes que la wallet es suya.
-            {crossChain ? ' En redes como Tron la comisión puede ser cercana a $1; Kasa te la muestra antes de firmar.' : ''}
-          </Text>
-          <Btn title="Enviar $1 de prueba" disabled={blocked} onPress={() => pay('test')} />
-        </Card>
-      ) : null}
+      <Card style={s.verified ? { opacity: 0.85 } : undefined}>
+        <View style={appStyles.row}>
+          <StepBadge n={1} done={s.verified} />
+          <Text style={[appStyles.h2, { flex: 1 }]}>Pago de prueba de $1</Text>
+        </View>
+        {s.verified ? (
+          <Body muted>Listo: el proveedor confirmó que recibió el pago de prueba.</Body>
+        ) : (
+          <>
+            <Body muted>
+              Envía $1 y pide al proveedor que confirme el monto exacto. Así sabes que la wallet es suya.
+              {crossChain ? ' En redes como Tron la comisión puede ser cercana a $1; Kasa te la muestra antes de firmar.' : ''}
+            </Body>
+            <Btn title="Enviar $1 de prueba" tone="ink" icon="flask-outline" disabled={blocked} onPress={() => pay('test')} />
+          </>
+        )}
+      </Card>
 
       <Card>
-        <Text style={appStyles.h2}>{s.verified ? 'Pagar pedido' : 'Paso 2: pagar pedido'}</Text>
+        <View style={appStyles.row}>
+          <StepBadge n={2} />
+          <Text style={[appStyles.h2, { flex: 1 }]}>Pagar el pedido</Text>
+        </View>
         <Field
           label={`Monto que recibe el proveedor (${route?.symbol ?? 'USDC'})`}
           value={amount}
@@ -210,56 +230,77 @@ export default function PaySupplierScreen() {
             setQuote(null)
           }}
           keyboardType="decimal-pad"
-          hint={`Fondo de reposición: ${usd(kasa.fundUsd)} · Wallet: ${usd(walletUsdc)}${usdcInYield > 0 ? ` · Rindiendo: ${usd(usdcInYield)}` : ''}`}
+          style={{ fontSize: 22, fontFamily: F.b }}
+          hint={`Fondo: ${usd(kasa.fundUsd)} · Wallet: ${usd(walletUsdc)}${usdcInYield > 0 ? ` · Rindiendo: ${usd(usdcInYield)}` : ''}`}
         />
-        <Field label="Nº de factura / proforma" value={invoice} onChangeText={setInvoice} />
-        <Field label="Documentos (BL, certificado de origen…)" value={docs} onChangeText={setDocs} />
-        {crossChain ? <Btn title="Cotizar" tone="ghost" disabled={num(amount) <= 0} onPress={async () => { await getQuote(num(amount)) }} /> : null}
+        <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
+          <Field label="Nº factura / proforma" value={invoice} onChangeText={setInvoice} />
+          <Field label="Documentos" value={docs} onChangeText={setDocs} placeholder="BL, origen…" />
+        </View>
+        {crossChain ? <Btn title="Cotizar ruta" tone="ghost" icon="flash-outline" disabled={num(amount) <= 0} onPress={async () => { await getQuote(num(amount)) }} /> : null}
         {quote ? (
-          <Notice tone="brand">
-            Pagas {quote.sendUi.toFixed(2)} USDC · el proveedor recibe exactamente {quote.receiveUi} {route?.symbol} · comisión ≈{' '}
-            {usd(quote.feesUsd)}
-            {quote.timeEstimateSec ? ` · ~${quote.timeEstimateSec}s` : ''}
-          </Notice>
+          <View style={{ backgroundColor: colors.mintSoft, borderRadius: 20, padding: 14, gap: 2 }}>
+            <Text style={appStyles.eyebrow}>Cotización Relay</Text>
+            {[
+              ['Pagas', `${quote.sendUi.toFixed(2)} USDC · Solana`],
+              ['Recibe', `${quote.receiveUi} ${route?.symbol} · exacto`],
+              ['Comisión', `≈ ${usd(quote.feesUsd)}`],
+              ['Tiempo', quote.timeEstimateSec ? `~${quote.timeEstimateSec} s` : '—'],
+            ].map(([k, v]) => (
+              <View key={k} style={[appStyles.between, { paddingVertical: 5 }]}>
+                <Text style={appStyles.muted}>{k}</Text>
+                <Text style={{ fontFamily: F.b, fontSize: 15, color: colors.ink }}>{v}</Text>
+              </View>
+            ))}
+          </View>
         ) : null}
         {num(amount) > walletUsdc && usdcInYield > 0 ? (
-          <Text style={appStyles.muted}>Falta USDC en la wallet: Kasa retirará la diferencia del rendimiento antes de pagar.</Text>
+          <Notice tone="brand">Falta USDC en la wallet: Kasa retirará la diferencia del rendimiento antes de pagar.</Notice>
         ) : null}
         <Btn
           title={`Pagar ${amount ? usd(num(amount)) : ''} con huella`}
-          tone="accent"
+          tone="primary"
+          icon="finger-print"
           disabled={blocked || !s.verified || num(amount) <= 0 || (crossChain && !isMainnet)}
           onPress={() => pay('order')}
         />
-        {progress ? <Text style={appStyles.muted}>{progress}</Text> : null}
+        {!s.verified ? <Text style={appStyles.muted}>Se activa después del pago de prueba.</Text> : null}
+        {progress ? <Pill icon="time-outline" text={progress} tone="sun" /> : null}
       </Card>
 
       {last ? (
-        <Card>
-          <Pill text={route && !last.destTx ? 'Enviado · entregando' : 'Pago confirmado'} tone="success" />
+        <Card tint={colors.okSoft}>
+          <Pill icon="checkmark-circle" text={route && !last.destTx ? 'Enviado · entregando' : 'Pago confirmado'} tone="success" />
           <Text style={appStyles.textSuccess} onPress={() => Linking.openURL(explorerTx(last.sig, selectedNetwork.id))}>
-            Ver transacción en Solana
+            Ver transacción en Solana ↗
           </Text>
           {route && last.destTx ? (
             <Text style={appStyles.textSuccess} onPress={() => Linking.openURL(destExplorer(route, last.destTx!))}>
-              Ver entrega en {route.label}
+              Ver entrega en {route.label} ↗
             </Text>
           ) : null}
-          <Btn title="Compartir comprobante" tone="ghost" onPress={shareOrderFile} />
+          <Btn title="Compartir comprobante" tone="ghost" icon="share-outline" onPress={shareOrderFile} />
         </Card>
       ) : null}
 
       {history.length > 0 ? (
-        <Card>
-          <Text style={appStyles.h2}>Historial</Text>
-          {history.map((p) => (
-            <Text key={p.id} style={appStyles.text} onPress={() => Linking.openURL(explorerTx(p.signature, selectedNetwork.id))}>
-              {shortDate(p.ts)} · {p.kind === 'test' ? 'prueba' : 'pedido'} · {usd(p.amountUsd)}
-              {p.route ? ` · ${getRoute(p.route)?.label ?? p.route} · ${p.status ?? ''}` : ''} ↗
-            </Text>
-          ))}
-        </Card>
+        <>
+          <SectionHeader title="Historial" />
+          <Card style={{ paddingVertical: 6 }}>
+            {history.map((p, i) => (
+              <Row
+                key={p.id}
+                last={i === history.length - 1}
+                onPress={() => Linking.openURL(explorerTx(p.signature, selectedNetwork.id))}
+                left={<Avatar icon={p.kind === 'test' ? 'flask-outline' : 'cube-outline'} bg={p.kind === 'test' ? colors.sky : colors.peach} size={38} />}
+                title={`${p.kind === 'test' ? 'Prueba' : 'Pedido'} · ${usd(p.amountUsd)}`}
+                sub={`${shortDate(p.ts)}${p.route ? ` · ${getRoute(p.route)?.label ?? p.route} · ${p.status ?? ''}` : ''}`}
+                right={<Text style={appStyles.muted}>↗</Text>}
+              />
+            ))}
+          </Card>
+        </>
       ) : null}
-    </ScrollView>
+    </Screen>
   )
 }

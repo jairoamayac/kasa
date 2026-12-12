@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { appStyles } from '@/constants/app-styles'
+import { appStyles, colors, F } from '@/constants/app-styles'
 import { STABLES } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
@@ -10,7 +10,7 @@ import { getBalances } from '@/lib/solana'
 import { buildEarnDeposit, buildEarnWithdraw, fetchPositions, fetchVaults } from '@/lib/earn'
 import { usd } from '@/lib/format'
 import { planFundYield } from '@/shared/yield'
-import { Btn, Card, Field, Notice, Pill } from '@/components/ui'
+import { Art, Btn, Card, Field, Notice, Pill } from '@/components/ui'
 
 /**
  * "Fondo que rinde": the restock fund earns lending yield until the supplier is paid,
@@ -74,21 +74,25 @@ export function FundYield() {
 
   // Vaults Kasa can actually use come first, then the market comparison.
   const best = (vaults.data ?? []).slice().sort((a, b) => Number(b.executable) - Number(a.executable) || b.apyPct - a.apyPct)
+  const top = best.find((v) => v.executable)
 
   return (
     <Card>
-      <View style={appStyles.between}>
-        <Text style={appStyles.h2}>Fondo que rinde</Text>
-        <Pill text={deposited > 0 ? `${usd(deposited)} rindiendo` : 'Sin rendir'} tone={deposited > 0 ? 'success' : 'brand'} />
+      <View style={appStyles.row}>
+        <Art name="piggy" size={58} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={appStyles.h2}>Fondo que rinde</Text>
+          <Pill text={deposited > 0 ? `${usd(deposited)} rindiendo` : top ? `Hasta ${top.apyPct.toFixed(2)}% al año` : 'Sin rendir'} tone={deposited > 0 ? 'success' : 'sun'} />
+        </View>
       </View>
       <Text style={appStyles.muted}>
-        Mientras llega la fecha del pedido, la plata apartada gana intereses en préstamos de stablecoins. Kasa deja un colchón
-        líquido y saca la plata sola cuando pagas al proveedor.
+        Mientras llega la fecha del pedido, la plata apartada gana intereses prestando stablecoins. Kasa deja un colchón líquido y
+        retira sola lo necesario cuando pagas al proveedor.
       </Text>
 
-      <View style={appStyles.row}>
+      <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
         <Field
-          label="Días hasta pagar el pedido"
+          label="Días hasta pagar"
           value={String(settings.daysToOrder)}
           onChangeText={(v) => updateSettings({ daysToOrder: Math.max(0, Math.min(365, Number(v) || 0)) })}
           keyboardType="number-pad"
@@ -101,24 +105,39 @@ export function FundYield() {
         />
       </View>
 
-      <Text style={appStyles.label}>Rendimientos en vivo (USDC / USDT en Solana)</Text>
+      <Text style={[appStyles.eyebrow, { marginTop: 4 }]}>Rendimientos en vivo · USDC / USDT en Solana</Text>
       {vaults.isLoading ? <Text style={appStyles.muted}>Cargando…</Text> : null}
-      {best.slice(0, 6).map((v) => (
-        <View key={v.id} style={appStyles.between}>
-          <Text style={[appStyles.text, { flex: 1 }]} numberOfLines={1}>
-            {v.protocol} {v.symbol}
-            {v.note ? <Text style={appStyles.muted}> · {v.note}</Text> : null}
-          </Text>
-          <Text style={{ fontWeight: '800' }}>{v.apyPct.toFixed(2)}%</Text>
-          <Pill text={v.executable ? 'En Kasa' : 'Comparar'} tone={v.executable ? 'success' : 'brand'} />
-        </View>
-      ))}
+      <View style={{ gap: 6 }}>
+        {best.slice(0, 6).map((v) => (
+          <View
+            key={v.id}
+            style={[
+              appStyles.row,
+              {
+                padding: 12,
+                borderRadius: 16,
+                backgroundColor: v.executable ? colors.mintSoft : colors.paper,
+              },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.b, fontSize: 14, color: colors.ink }} numberOfLines={1}>
+                {v.protocol} {v.symbol}
+              </Text>
+              <Text style={appStyles.muted} numberOfLines={1}>
+                {v.executable ? 'Depositas desde Kasa' : v.note ?? 'Solo comparación'}
+              </Text>
+            </View>
+            <Text style={{ fontFamily: F.b, fontSize: 18, letterSpacing: -0.5, color: colors.ink }}>{v.apyPct.toFixed(2)}%</Text>
+          </View>
+        ))}
+      </View>
       <Text style={appStyles.muted}>Fuentes: Jupiter Lend (depósitos) y DefiLlama (comparación, APY base sin incentivos).</Text>
 
       {!isMainnet ? (
         <Notice tone="brand">Para poner el fondo a rendir cambia a Mainnet en Mi plata. En Devnet no existen estos mercados.</Notice>
       ) : !account ? (
-        <Btn title="Conectar wallet" tone="ghost" onPress={async () => { await connect() }} />
+        <Btn title="Conectar wallet" icon="wallet-outline" onPress={async () => { await connect() }} />
       ) : (
         <>
           {plan.moves.map((m) => (
@@ -127,20 +146,20 @@ export function FundYield() {
             </Text>
           ))}
           {plan.moves.length > 0 ? (
-            <Text style={appStyles.text}>
-              Ganancia estimada en {settings.daysToOrder} días: <Text style={{ fontWeight: '800' }}>{usd(plan.expectedEarnUsd)}</Text>
-            </Text>
+            <Notice tone="success" title={`+${usd(plan.expectedEarnUsd)} estimados`}>
+              Ganancia en {settings.daysToOrder} días con la tasa de hoy.
+            </Notice>
           ) : null}
           {plan.warnings.map((w, i) => (
             <Notice key={i} tone="warn">
               {w}
             </Notice>
           ))}
-          <Btn title="Poner a rendir" disabled={plan.moves.length === 0} onPress={deploy} />
+          <Btn title="Poner a rendir" tone="primary" arrow disabled={plan.moves.length === 0} onPress={deploy} />
           {deposited > 0 ? <Btn title="Retirar todo a la wallet" tone="ghost" onPress={withdrawAll} /> : null}
           <Text style={appStyles.muted}>
-            Las tasas cambian y prestar tiene riesgo de protocolo. Kasa no custodia: firmas cada movimiento en tu wallet. No es
-            asesoría financiera.
+            Las tasas cambian y prestar tiene riesgo de protocolo. Kasa no custodia: firmas cada movimiento en tu wallet. No es asesoría
+            financiera.
           </Text>
         </>
       )}

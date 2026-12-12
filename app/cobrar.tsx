@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, ScrollView, Share, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, Share, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import QRCode from 'react-native-qrcode-svg'
 import { PublicKey } from '@solana/web3.js'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { appStyles, colors } from '@/constants/app-styles'
+import { appStyles, colors, F } from '@/constants/app-styles'
 import { usdcFor } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { Sale, SalePayment, useKasa } from '@/lib/store'
@@ -17,7 +17,7 @@ import { scan } from '@/lib/scan'
 import { extractAddress } from '@/shared/address'
 import { protectionForSale, remainingDue, reserveForSale, round2 } from '@/shared/pricing'
 import type { TokenCheckResult } from '@/shared/token-check'
-import { Btn, Card, CoinGeckoAttribution, Field, Notice, Pill } from '@/components/ui'
+import { Art, Avatar, Body, Btn, Card, CoinGeckoAttribution, Eyebrow, Field, GlassTile, Hero, Notice, Num, Pill, Screen, Stat } from '@/components/ui'
 
 interface ActiveQr {
   url: string
@@ -209,123 +209,161 @@ export default function CheckoutScreen() {
 
   if (sale) {
     return (
-      <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
-        <Card>
-          <Pill text="Venta registrada" tone="success" />
-          <Text style={appStyles.big}>{usd(sale.totalUsd)}</Text>
-          <Text style={appStyles.text}>Al fondo de reposición: {usd(sale.reserveUsd)}</Text>
-          {sale.avoidedUsd > 0 ? (
-            <Notice tone="success">Cobrar en dólares digitales te evitó perder {usd(sale.avoidedUsd)} frente a vender en moneda local.</Notice>
-          ) : null}
-          {sale.incurredUsd > 0 ? (
-            <Notice tone="warn">La parte cobrada en moneda local pierde {usd(sale.incurredUsd)} al reponer a tasa de mercado.</Notice>
-          ) : null}
-        </Card>
+      <Screen>
+        <Hero tone="sun" art="trophy" artSize={104}>
+          <Eyebrow style={{ color: 'rgba(26,11,0,0.6)' }}>Venta registrada</Eyebrow>
+          <Num size={56} style={{ color: colors.sunInk }}>{usd(sale.totalUsd)}</Num>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <View style={{ backgroundColor: colors.sunInk, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text style={{ color: '#FFF', fontFamily: F.b, fontSize: 13 }}>Al fondo {usd(sale.reserveUsd)}</Text>
+            </View>
+            {sale.avoidedUsd > 0 ? (
+              <View style={{ backgroundColor: 'rgba(255,255,255,0.6)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+                <Text style={{ color: colors.sunInk, fontFamily: F.b, fontSize: 13 }}>+{usd(sale.avoidedUsd)} protegidos</Text>
+              </View>
+            ) : null}
+          </View>
+        </Hero>
+        {sale.avoidedUsd > 0 ? (
+          <Notice tone="success" title={`Te ahorraste ${usd(sale.avoidedUsd)}`}>
+            Es lo que habrías perdido si esta venta se cobraba en moneda local y reponías a tasa de mercado.
+          </Notice>
+        ) : null}
+        {sale.incurredUsd > 0 ? (
+          <Notice tone="warn">La parte cobrada en moneda local pierde {usd(sale.incurredUsd)} al reponer a tasa de mercado.</Notice>
+        ) : null}
         {sale.changeUsd > 0 ? (
           <Card>
-            <Text style={appStyles.h2}>Vuelto: {usd(sale.changeUsd)}</Text>
+            <View style={appStyles.row}>
+              <Avatar icon="return-down-back" bg={colors.butter} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={appStyles.eyebrow}>Vuelto</Text>
+                <Text style={{ fontFamily: F.b, fontSize: 26, letterSpacing: -1, color: colors.ink }}>{usd(sale.changeUsd)}</Text>
+              </View>
+            </View>
             {sale.changeSignature ? (
               <Text style={appStyles.textSuccess} onPress={() => Linking.openURL(explorerTx(sale.changeSignature!, selectedNetwork.id))}>
                 Vuelto enviado en USDC ✓ (ver transacción)
               </Text>
             ) : (
               <>
-                <Text style={appStyles.muted}>¿Sin billetes pequeños? Escanea la wallet del cliente y envíale el vuelto en USDC.</Text>
-                <Btn title="Dar vuelto en USDC" onPress={giveChange} />
+                <Body muted>¿Sin billetes pequeños? Escanea la wallet del cliente y envíale el vuelto en USDC.</Body>
+                <Btn title="Dar vuelto en USDC" icon="qr-code-outline" onPress={giveChange} />
               </>
             )}
           </Card>
         ) : null}
-        <Btn title="Compartir recibo" tone="ghost" onPress={shareReceipt} />
-        <Btn title="Nueva venta" onPress={() => router.back()} />
-      </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Btn title="Recibo" tone="ghost" icon="share-outline" onPress={shareReceipt} style={{ flex: 1 }} />
+          <Btn title="Nueva venta" tone="primary" arrow onPress={() => router.back()} style={{ flex: 1.4 }} />
+        </View>
+      </Screen>
     )
   }
 
+  const paid = total - dueUsd + changeUsd
   return (
-    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
-      <Card>
-        <Text style={appStyles.muted}>Total</Text>
-        <Text style={appStyles.big}>{usd(total)}</Text>
-        <Text style={appStyles.text}>{official ? `${local(total * official, country.currency)} a tasa oficial` : ''}</Text>
-        <View style={appStyles.between}>
-          <Text style={appStyles.h2}>Falta: {usd(dueUsd)}</Text>
-          {changeUsd > 0 ? <Pill text={`Vuelto ${usd(changeUsd)}`} tone="warn" /> : null}
+    <Screen>
+      <Hero art={dueUsd === 0 ? 'shield' : 'bag'} artSize={96}>
+        <Eyebrow>{dueUsd === 0 ? 'Todo cobrado' : 'Falta por cobrar'}</Eyebrow>
+        <Num size={56}>{usd(dueUsd)}</Num>
+        <Body muted>
+          Total {usd(total)}
+          {official ? ` · ${local(total * official, country.currency)} a tasa oficial` : ''}
+        </Body>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <GlassTile>
+            <Stat label="Recibido" value={usd(paid)} size={18} />
+          </GlassTile>
+          <GlassTile>
+            <Stat label="Vuelto" value={usd(changeUsd)} size={18} />
+          </GlassTile>
         </View>
         {payments.map((p, i) => (
-          <Text key={i} style={appStyles.text}>
-            ✓ {METHOD_LABEL[p.method]} · {usd(p.amountUsd)} {p.note ? `(${p.note})` : ''}
-          </Text>
+          <Pill key={i} icon="checkmark-circle" tone="success" text={`${METHOD_LABEL[p.method]} · ${usd(p.amountUsd)}${p.note ? ` (${p.note})` : ''}`} />
         ))}
-      </Card>
+        {!qr && dueUsd === 0 ? <Btn title="Finalizar venta" tone="primary" arrow onPress={finish} /> : null}
+      </Hero>
 
       {qr ? (
-        <Card style={{ alignItems: 'center' }}>
-          <Text style={appStyles.h2}>
-            Escanea para pagar {qr.amountUi} {qr.symbol}
+        <Card style={{ alignItems: 'center', gap: 14, paddingVertical: 24 }}>
+          <Text style={appStyles.eyebrow}>Escanea con cualquier wallet de Solana</Text>
+          <Text style={{ fontFamily: F.b, fontSize: 30, letterSpacing: -1.2, color: colors.ink }}>
+            {qr.amountUi} {qr.symbol}
           </Text>
-          <View style={{ padding: 12, backgroundColor: '#FFF', borderRadius: 12 }}>
-            <QRCode value={qr.url} size={240} />
+          <View style={{ padding: 16, backgroundColor: '#FFF', borderRadius: 24, borderWidth: 1, borderColor: colors.line }}>
+            <QRCode value={qr.url} size={232} color={colors.night} />
           </View>
-          <Text style={appStyles.muted}>Esperando el pago en {selectedNetwork.label}… te avisamos al recibirlo.</Text>
-          <Btn title="Cancelar QR" tone="ghost" onPress={() => setQr(null)} />
+          <View style={[appStyles.row, { backgroundColor: colors.mintSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }]}>
+            <ActivityIndicator size="small" color={colors.mintInk} />
+            <Text style={{ fontFamily: F.b, color: colors.mintInk, fontSize: 13 }}>Esperando el pago en {selectedNetwork.label}…</Text>
+          </View>
+          <Btn title="Cancelar QR" tone="ghost" size="sm" onPress={() => setQr(null)} />
         </Card>
       ) : null}
 
       {dueUsd > 0 && !qr ? (
         <>
-          <Card>
-            <Text style={appStyles.h2}>Dólares digitales</Text>
-            <Btn title={`Cobrar ${usd(dueUsd)} en USDC con QR`} onPress={startUsdcQr} />
-            <Text style={appStyles.muted}>El cliente paga desde cualquier wallet de Solana. El dinero llega a tu wallet, sin intermediarios.</Text>
+          <Card tint={colors.mintSoft}>
+            <View style={appStyles.row}>
+              <Avatar icon="qr-code" bg="#FFFFFF" size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={appStyles.h2}>Dólares digitales</Text>
+                <Text style={appStyles.muted}>USDC con Solana Pay · llega directo a tu wallet</Text>
+              </View>
+            </View>
+            <Btn title={`Cobrar ${usd(dueUsd)} con QR`} tone="primary" arrow onPress={startUsdcQr} />
           </Card>
 
           <Card>
-            <Text style={appStyles.h2}>Otro token</Text>
-            <Text style={appStyles.muted}>Antes de aceptar un token, Kasa revisa su liquidez y riesgo con CoinGecko.</Text>
             <View style={appStyles.row}>
-              <Field label="Dirección del token (mint)" value={mint} onChangeText={setMint} autoCapitalize="none" />
-            </View>
-            <View style={appStyles.row}>
+              <Avatar icon="cash-outline" bg={colors.butter} size={44} />
               <View style={{ flex: 1 }}>
-                <Btn title="Escanear" tone="ghost" onPress={async () => { const v = await scan('token'); if (v) await runTokenCheck(v) }} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Btn title="Revisar" disabled={!mint} onPress={() => runTokenCheck()} />
+                <Text style={appStyles.h2}>Efectivo y moneda local</Text>
+                <Text style={appStyles.muted}>Se suma al cobro; el vuelto se calcula solo</Text>
               </View>
             </View>
-            {check ? <TokenVerdict check={check} dueUsd={dueUsd} onCharge={startTokenQr} /> : null}
-          </Card>
-
-          <Card>
-            <Text style={appStyles.h2}>Efectivo y moneda local</Text>
-            <View style={appStyles.row}>
-              <Field label="Efectivo USD" value={cash} onChangeText={setCash} keyboardType="decimal-pad" />
-              <View style={{ justifyContent: 'flex-end' }}>
-                <Btn title="Agregar" tone="ghost" onPress={addCash} />
-              </View>
+            <View style={[appStyles.row, { alignItems: 'flex-end' }]}>
+              <Field label="Efectivo USD" value={cash} onChangeText={setCash} keyboardType="decimal-pad" placeholder={dueUsd.toFixed(2)} />
+              <Btn title="Agregar" tone="ink" onPress={addCash} />
             </View>
-            <View style={appStyles.row}>
+            <View style={[appStyles.row, { alignItems: 'flex-end' }]}>
               <Field
-                label={`${country.currency} (${country.localRails[0]}) a tasa oficial`}
+                label={`${country.currency} · ${country.localRails[0]} a tasa oficial`}
                 value={localAmt}
                 onChangeText={setLocalAmt}
                 keyboardType="decimal-pad"
-                hint={official ? `Falta ${local(dueUsd * official, country.currency)}` : undefined}
+                placeholder={official ? (dueUsd * official).toFixed(2) : ''}
               />
-              <View style={{ justifyContent: 'flex-end', paddingBottom: official ? 20 : 0 }}>
-                <Btn title="Agregar" tone="ghost" disabled={!official} onPress={addLocal} />
+              <Btn title="Agregar" tone="ink" disabled={!official} onPress={addLocal} />
+            </View>
+          </Card>
+
+          <Card>
+            <View style={appStyles.row}>
+              <Avatar icon="swap-horizontal" bg={colors.lilac} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={appStyles.h2}>Otro token</Text>
+                <Text style={appStyles.muted}>Kasa revisa liquidez y riesgo con CoinGecko antes de aceptar</Text>
               </View>
             </View>
+            <Field label="Dirección del token (mint)" value={mint} onChangeText={setMint} autoCapitalize="none" />
+            <View style={appStyles.row}>
+              <Btn title="Escanear" tone="ghost" icon="scan-outline" style={{ flex: 1 }} onPress={async () => { const v = await scan('token'); if (v) await runTokenCheck(v) }} />
+              <Btn title="Revisar" tone="ink" style={{ flex: 1 }} disabled={!mint} onPress={() => runTokenCheck()} />
+            </View>
+            {check ? <TokenVerdict check={check} dueUsd={dueUsd} onCharge={startTokenQr} /> : null}
           </Card>
         </>
       ) : null}
 
-      {!qr && dueUsd === 0 ? <Btn title="Finalizar venta" tone="accent" onPress={finish} /> : null}
-      <Text style={[appStyles.muted, { color: colors.muted }]}>
-        Al cliente siempre se le muestra la tasa oficial. La tasa de mercado solo aparece en tu panel privado.
-      </Text>
-    </ScrollView>
+      <View style={[appStyles.row, { paddingHorizontal: 6, alignItems: 'flex-start' }]}>
+        <Art name="lock" size={28} />
+        <Text style={[appStyles.muted, { flex: 1 }]}>
+          Al cliente siempre se le muestra la tasa oficial. La tasa de mercado solo aparece en tu panel privado.
+        </Text>
+      </View>
+    </Screen>
   )
 }
 
@@ -338,7 +376,7 @@ function TokenVerdict({ check, dueUsd, onCharge }: { check: TokenCheckResult; du
     unknown: 'Sin datos: no aceptar',
   }[check.verdict]
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8, backgroundColor: colors.paper, borderRadius: 18, padding: 14 }}>
       <View style={appStyles.between}>
         <Text style={appStyles.h2}>
           {check.symbol ?? 'Token'} {check.priceUsd ? `· ${usd(check.priceUsd, 4)}` : ''}
@@ -353,7 +391,7 @@ function TokenVerdict({ check, dueUsd, onCharge }: { check: TokenCheckResult; du
       ))}
       <CoinGeckoAttribution />
       {check.verdict === 'accept' || check.verdict === 'accept_with_discount' ? (
-        <Btn title={`Cobrar ${usd(dueUsd)} en ${check.symbol ?? 'token'}`} onPress={onCharge} />
+        <Btn title={`Cobrar ${usd(dueUsd)} en ${check.symbol ?? 'token'}`} tone="primary" arrow onPress={onCharge} />
       ) : null}
     </View>
   )

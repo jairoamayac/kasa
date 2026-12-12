@@ -1,4 +1,4 @@
-import { ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { appStyles, colors } from '@/constants/app-styles'
@@ -9,7 +9,22 @@ import { useRates } from '@/lib/use-rates'
 import { getBalances } from '@/lib/solana'
 import { fetchPositions } from '@/lib/earn'
 import { pct, usd } from '@/lib/format'
-import { Card, CoinGeckoAttribution, Field, Notice, Pill, Stat } from '@/components/ui'
+import {
+  Body,
+  Card,
+  CoinGeckoAttribution,
+  Eyebrow,
+  Field,
+  GlassTile,
+  Hero,
+  Notice,
+  Num,
+  Pill,
+  ProgressBar,
+  SectionHeader,
+  Stat,
+  TabScreen,
+} from '@/components/ui'
 import { FundYield } from '@/components/fund-yield'
 
 export default function FundScreen() {
@@ -41,53 +56,53 @@ export default function FundScreen() {
   const reserved30 = last30.reduce((s, x) => s + x.reserveUsd, 0)
 
   return (
-    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
-      <Card>
-        <Text style={appStyles.muted}>Apartado para: {settings.fundLabel}</Text>
-        <Text style={appStyles.big}>{usd(fundUsd)}</Text>
-        <View style={{ height: 12, backgroundColor: colors.line, borderRadius: 999, overflow: 'hidden' }}>
-          <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.brand }} />
+    <TabScreen title="Reponer" subtitle="fondo para el próximo pedido">
+      <Hero art="coins" artSize={112}>
+        <Eyebrow>Apartado · {settings.fundLabel}</Eyebrow>
+        <Num size={54}>{usd(fundUsd)}</Num>
+        <View style={{ gap: 8 }}>
+          <ProgressBar value={progress} />
+          <Body muted>
+            {pct(progress, 0)} de la meta de {usd(settings.fundGoalUsd, 0)} · cada venta aparta el {settings.reservePct}% del costo
+          </Body>
         </View>
-        <Text style={appStyles.muted}>
-          {pct(progress, 0)} de la meta de {usd(settings.fundGoalUsd, 0)}
-        </Text>
-        <Text style={appStyles.text}>
-          Cada venta aparta automáticamente el {settings.reservePct}% del costo de lo vendido para volver a importar.
-        </Text>
-      </Card>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <GlassTile>
+            <Stat label="USDC en wallet" value={account ? usd(usdcBalance) : '—'} sub={account ? selectedNetwork.label : 'Sin conectar'} size={18} />
+          </GlassTile>
+          <GlassTile>
+            <Stat label="Rindiendo" value={usd(inYield)} sub="Jupiter Lend" size={18} />
+          </GlassTile>
+        </View>
+      </Hero>
 
-      <Card>
-        <View style={appStyles.row}>
-          <Stat label="USDC en tu wallet" value={account ? usd(usdcBalance) : '—'} sub={account ? selectedNetwork.label : 'Conecta en Mi plata'} />
-          <Stat label="Apartado últimos 30 días" value={usd(reserved30)} sub={`${last30.length} ventas`} />
-        </View>
-        {uncovered ? (
-          <Notice tone="warn">
-            Tu fondo es {usd(fundUsd)} pero en USDC (wallet + rendimiento) tienes {usd(usdcBalance + inYield)}. Si cobraste en efectivo o
-            en moneda local, pasa esa parte a USDC para protegerla; si la gastaste, repón antes de que llegue la factura.
-          </Notice>
-        ) : null}
-      </Card>
+      {uncovered ? (
+        <Notice tone="warn" title="Tu fondo no está todo en USDC">
+          El fondo es {usd(fundUsd)} pero en USDC (wallet + rendimiento) tienes {usd(usdcBalance + inYield)}. Si cobraste en efectivo o en
+          moneda local, pasa esa parte a USDC para protegerla; si la gastaste, repón antes de que llegue la factura.
+        </Notice>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Card tint={colors.butter} style={{ flex: 1 }}>
+          <Stat label="Apartado 30 días" value={usd(reserved30)} sub={`${last30.length} ${last30.length === 1 ? 'venta' : 'ventas'}`} size={22} />
+        </Card>
+        <Card tint={pegAlert ? colors.badSoft : colors.mintSoft} style={{ flex: 1 }}>
+          <Stat label="Precio de USDC" value={peg ? `$${peg.usd.toFixed(4)}` : '—'} sub={pegAlert ? 'Alerta de paridad' : 'Paridad estable'} size={22} />
+        </Card>
+      </View>
+      {pegAlert ? <Notice tone="danger">USDC se separó más de 1% del dólar. Considera no recibir más hasta que se estabilice.</Notice> : null}
+      <View style={{ paddingHorizontal: 4, gap: 4 }}>
+        <Text style={appStyles.muted}>USDT: {rates?.pegs.usdt ? `$${rates.pegs.usdt.usd.toFixed(4)}` : '—'} · USDC 24h: {peg?.change24h?.toFixed(2) ?? '—'}%</Text>
+        <CoinGeckoAttribution />
+      </View>
 
       <FundYield />
 
+      <SectionHeader title="Configurar fondo" />
       <Card>
-        <View style={appStyles.between}>
-          <Text style={appStyles.h2}>Salud del dólar digital</Text>
-          {peg ? <Pill text={pegAlert ? 'Alerta' : 'Estable'} tone={pegAlert ? 'danger' : 'success'} /> : null}
-        </View>
-        <Text style={appStyles.text}>
-          USDC: {peg ? `$${peg.usd.toFixed(4)}` : '—'} ({peg?.change24h?.toFixed(2) ?? '—'}% 24h) · USDT:{' '}
-          {rates?.pegs.usdt ? `$${rates.pegs.usdt.usd.toFixed(4)}` : '—'}
-        </Text>
-        {pegAlert ? <Notice tone="danger">USDC se separó más de 1% del dólar. Considera no recibir más hasta que se estabilice.</Notice> : null}
-        <CoinGeckoAttribution />
-      </Card>
-
-      <Card>
-        <Text style={appStyles.h2}>Configurar fondo</Text>
         <Field label="Para qué es" value={settings.fundLabel} onChangeText={(v) => updateSettings({ fundLabel: v })} />
-        <View style={appStyles.row}>
+        <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
           <Field
             label="Meta (USD)"
             value={String(settings.fundGoalUsd)}
@@ -99,10 +114,11 @@ export default function FundScreen() {
             value={String(settings.reservePct)}
             onChangeText={(v) => updateSettings({ reservePct: Math.min(200, Number(v) || 0) })}
             keyboardType="decimal-pad"
-            hint="100% = repones exactamente lo vendido"
+            hint="100% = repones lo vendido"
           />
         </View>
+        <Pill icon="lock-closed" text="Kasa no custodia: el fondo vive en tu wallet" tone="brand" />
       </Card>
-    </ScrollView>
+    </TabScreen>
   )
 }

@@ -1,20 +1,31 @@
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
+import {
+  useFonts,
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope'
 import { AppProviders } from '@/components/app-providers'
 import { KasaProvider } from '@/lib/store'
-import { colors } from '@/constants/app-styles'
+import { colors, F } from '@/constants/app-styles'
 
 export default function RootLayout() {
+  const [loaded, error] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold })
+  if (!loaded && !error) return null
   return (
     <AppProviders>
       <KasaProvider>
         <Stack
           screenOptions={{
-            headerStyle: { backgroundColor: colors.bg },
-            headerTintColor: colors.brand,
-            headerTitleStyle: { fontWeight: '800' },
-            contentStyle: { backgroundColor: colors.bg },
+            headerStyle: { backgroundColor: colors.paper },
+            headerShadowVisible: false,
+            headerTintColor: colors.ink,
+            headerTitleStyle: { fontFamily: F.b, fontSize: 18, color: colors.ink },
+            contentStyle: { backgroundColor: colors.paper },
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

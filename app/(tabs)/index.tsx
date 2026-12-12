@@ -1,19 +1,19 @@
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
+import { Alert, Pressable, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { appStyles, colors } from '@/constants/app-styles'
+import { appStyles, colors, F, PASTELS, R } from '@/constants/app-styles'
 import { useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
 import { scan } from '@/lib/scan'
 import { local, usd } from '@/lib/format'
-import { RateBanner } from '@/components/rate-banner'
-import { Btn, Card, Notice } from '@/components/ui'
+import { Art, Avatar, Body, Btn, Card, CoinGeckoAttribution, Eyebrow, Hero, IconBtn, Num, Pill, SectionHeader, TabScreen } from '@/components/ui'
 
 export default function SellScreen() {
-  const { products, cart, addToCart, setCartQty, clearCart } = useKasa()
+  const { products, cart, addToCart, setCartQty, clearCart, settings } = useKasa()
   const { rates, country } = useRates()
   const official = rates?.official?.rate ?? null
   const total = cart.reduce((s, i) => s + i.qty * i.priceUsd, 0)
+  const items = cart.reduce((s, i) => s + i.qty, 0)
 
   async function scanProduct() {
     const code = await scan('product')
@@ -30,83 +30,104 @@ export default function SellScreen() {
   }
 
   return (
-    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
-      <RateBanner />
-
-      <Btn
-        title="Escanear producto"
-        icon={<Ionicons name="barcode-outline" size={20} color="#FFF" />}
-        onPress={scanProduct}
-      />
+    <TabScreen title="Vender" subtitle={settings.storeName}>
+      <Hero art="cash" artSize={110}>
+        <Eyebrow>Total del carrito · {items} {items === 1 ? 'artículo' : 'artículos'}</Eyebrow>
+        <View style={{ gap: 2, marginTop: -4 }}>
+          <Num size={54}>{usd(total)}</Num>
+          <Body muted>
+            {official ? `${local(total * official, country.currency)} a tasa oficial` : 'Cargando tasa oficial…'}
+          </Body>
+        </View>
+        {official ? <Pill text={`${country.flag} ${rates?.official?.source?.split(' ')[0] ?? 'Oficial'} ${local(official, country.currency)}`} tone="ink" /> : null}
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+          <Btn title="Escanear" tone="glass" icon="barcode-outline" onPress={scanProduct} style={{ flex: 1 }} />
+          <Btn title="Cobrar" tone="primary" arrow disabled={cart.length === 0} onPress={() => router.push('/cobrar')} style={{ flex: 1.25 }} />
+        </View>
+        <CoinGeckoAttribution />
+      </Hero>
 
       {products.length === 0 ? (
-        <Notice tone="brand">
-          Empieza en la pestaña Costear: carga tus productos con su costo de importación y Kasa calcula el precio.
-        </Notice>
-      ) : (
-        <Card>
-          <Text style={appStyles.h2}>Productos</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {products.slice(0, 12).map((p) => (
-              <Pressable
-                key={p.id}
-                onPress={() => addToCart(p)}
-                style={{
-                  borderWidth: 1,
-                  borderColor: colors.line,
-                  borderRadius: 12,
-                  padding: 10,
-                  minWidth: '47%',
-                  flexGrow: 1,
-                  backgroundColor: colors.bg,
-                }}
-              >
-                <Text style={{ fontWeight: '700', color: colors.ink }} numberOfLines={1}>
-                  {p.name}
-                </Text>
-                <Text style={appStyles.muted}>
-                  {usd(p.priceUsd)} · {official ? local(p.priceUsd * official, country.currency) : '—'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+        <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
+          <Art name="coins" size={92} />
+          <Text style={[appStyles.h2, { textAlign: 'center' }]}>Carga tu primer producto importado</Text>
+          <Body muted style={{ textAlign: 'center' }}>
+            En Costear pones la factura del proveedor, el flete y el arancel. Kasa calcula tu costo real y el precio para reponer.
+          </Body>
+          <Btn title="Ir a Costear" arrow onPress={() => router.push('/costear')} style={{ alignSelf: 'stretch' }} />
         </Card>
+      ) : (
+        <>
+          <SectionHeader title="Productos" action="+ Nuevo" onAction={() => router.push('/producto')} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {products.slice(0, 12).map((p, i) => {
+              const inCart = cart.find((c) => c.productId === p.id)?.qty ?? 0
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => addToCart(p)}
+                  style={({ pressed }) => ({
+                    width: '48.4%',
+                    borderRadius: R.lg,
+                    padding: 14,
+                    gap: 8,
+                    backgroundColor: PASTELS[i % PASTELS.length],
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                  })}
+                >
+                  <View style={appStyles.between}>
+                    <Avatar text={p.name} bg="rgba(255,255,255,0.7)" size={34} />
+                    {inCart ? (
+                      <View style={{ backgroundColor: colors.ink, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+                        <Text style={{ color: '#FFF', fontFamily: F.xb, fontSize: 12 }}>×{inCart}</Text>
+                      </View>
+                    ) : (
+                      <Ionicons name="add-circle" size={26} color={colors.ink} />
+                    )}
+                  </View>
+                  <Text style={{ fontFamily: F.b, fontSize: 15, color: colors.ink }} numberOfLines={2}>
+                    {p.name}
+                  </Text>
+                  <View>
+                    <Text style={{ fontFamily: F.b, fontSize: 22, letterSpacing: -0.8, color: colors.ink }}>{usd(p.priceUsd)}</Text>
+                    <Text style={appStyles.muted} numberOfLines={1}>
+                      {official ? local(p.priceUsd * official, country.currency) : '—'}
+                    </Text>
+                  </View>
+                </Pressable>
+              )
+            })}
+          </View>
+        </>
       )}
 
-      <Card>
-        <View style={appStyles.between}>
-          <Text style={appStyles.h2}>Carrito</Text>
-          {cart.length > 0 ? (
-            <Text onPress={clearCart} style={[appStyles.muted, { color: colors.danger }]}>
-              Vaciar
-            </Text>
-          ) : null}
-        </View>
-        {cart.length === 0 ? <Text style={appStyles.muted}>Escanea o toca un producto para agregarlo.</Text> : null}
-        {cart.map((i) => (
-          <View key={i.productId} style={appStyles.between}>
-            <View style={{ flex: 1 }}>
-              <Text style={appStyles.text} numberOfLines={1}>
-                {i.name}
-              </Text>
-              <Text style={appStyles.muted}>{usd(i.priceUsd)} c/u</Text>
-            </View>
-            <View style={appStyles.row}>
-              <Ionicons name="remove-circle-outline" size={26} color={colors.brand} onPress={() => setCartQty(i.productId, i.qty - 1)} />
-              <Text style={{ fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{i.qty}</Text>
-              <Ionicons name="add-circle-outline" size={26} color={colors.brand} onPress={() => setCartQty(i.productId, i.qty + 1)} />
-            </View>
-          </View>
-        ))}
-        <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 8, gap: 2 }}>
-          <Text style={appStyles.big}>{usd(total)}</Text>
-          <Text style={appStyles.text}>
-            {official ? local(total * official, country.currency) : '—'}{' '}
-            <Text style={appStyles.muted}>a tasa oficial</Text>
-          </Text>
-        </View>
-        <Btn title="Cobrar" tone="accent" disabled={cart.length === 0} onPress={() => router.push('/cobrar')} />
-      </Card>
-    </ScrollView>
+      {cart.length > 0 ? (
+        <>
+          <SectionHeader title="Carrito" action="Vaciar" onAction={clearCart} />
+          <Card style={{ paddingVertical: 8 }}>
+            {cart.map((i, idx) => (
+              <View
+                key={i.productId}
+                style={[appStyles.row, { paddingVertical: 10, borderBottomWidth: idx === cart.length - 1 ? 0 : 1, borderColor: colors.line }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: F.b, fontSize: 15, color: colors.ink }} numberOfLines={1}>
+                    {i.name}
+                  </Text>
+                  <Text style={appStyles.muted}>
+                    {usd(i.priceUsd)} c/u · {usd(i.qty * i.priceUsd)}
+                  </Text>
+                </View>
+                <View style={[appStyles.row, { backgroundColor: colors.paper, borderRadius: 999, padding: 4, gap: 6 }]}>
+                  <IconBtn icon="remove" size={32} onPress={() => setCartQty(i.productId, i.qty - 1)} />
+                  <Text style={{ fontFamily: F.xb, fontSize: 15, minWidth: 18, textAlign: 'center', color: colors.ink }}>{i.qty}</Text>
+                  <IconBtn icon="add" tone="ink" size={32} onPress={() => setCartQty(i.productId, i.qty + 1)} />
+                </View>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </TabScreen>
   )
 }
