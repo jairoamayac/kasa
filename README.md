@@ -8,7 +8,7 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 
 | | |
 |---|---|
-| 📱 APK | [Releases → `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest) |
+| 📱 APK | [Download `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest/download/kasa.apk) · [all releases](https://github.com/jairoamayac/kasa/releases) |
 | 🎬 Demo video | _link to be added_ |
 | 🧪 Tests | `npm test`: 19 unit tests on pricing, rates, token risk, address safety, yield planning and cross-chain quotes |
 
