@@ -25,7 +25,8 @@ interface CacheEntry {
 const memo = new Map<string, CacheEntry>()
 
 function coingecko(env: Env) {
-  const pro = (env.COINGECKO_PLAN ?? 'pro').toLowerCase() === 'pro'
+  // Without a key, fall back to the keyless public API (enough for /simple/price; on-chain endpoints need a key).
+  const pro = !!env.COINGECKO_API_KEY && (env.COINGECKO_PLAN ?? 'pro').toLowerCase() === 'pro'
   const base = pro ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3'
   const header = pro ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'
   return async (path: string): Promise<unknown> => {
