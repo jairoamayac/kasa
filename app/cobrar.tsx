@@ -12,6 +12,7 @@ import { useRates } from '@/lib/use-rates'
 import { local, num, usd } from '@/lib/format'
 import { buildSolanaPayUrl, buildStableTransfer, explorerTx, findPayment, isValidSolanaAddress, newReference } from '@/lib/solana'
 import { checkToken } from '@/lib/api'
+import { useSkrName } from '@/features/wallet/use-wallet-data'
 import { notify } from '@/lib/notify'
 import { scan } from '@/lib/scan'
 import { extractAddress } from '@/shared/address'
@@ -42,6 +43,7 @@ export default function CheckoutScreen() {
   const { rates, country } = useRates()
   const { selectedNetwork } = useNetwork()
   const { account, connect, connection, signAndSendTransactions } = useMobileWallet()
+  const { data: storeSkr } = useSkrName(account?.publicKey.toBase58())
   const official = rates?.official?.rate ?? null
   const market = rates?.market?.rate ?? null
   const total = round2(cart.reduce((s, i) => s + i.qty * i.priceUsd, 0))
@@ -198,6 +200,8 @@ export default function CheckoutScreen() {
     if (!sale) return
     const lines = [
       `${settings.storeName} — Recibo Kasa`,
+      storeSkr ? `Cobra a: ${storeSkr}` : '',
+      settings.seeker && settings.seeker.address === account?.publicKey.toBase58() ? 'Tienda verificada en Seeker' : '',
       new Date(sale.ts).toLocaleString(),
       ...sale.items.map((i) => `${i.qty} × ${i.name}  ${usd(i.qty * i.priceUsd)}`),
       `Total: ${usd(sale.totalUsd)}${sale.official ? ` (${local(sale.totalUsd * sale.official, sale.currency)} a tasa oficial)` : ''}`,

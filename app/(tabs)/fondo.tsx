@@ -1,13 +1,11 @@
+import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { appStyles, colors } from '@/constants/app-styles'
-import { usdcFor } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
-import { getBalances } from '@/lib/solana'
-import { fetchPositions } from '@/lib/earn'
+import { useEarnPositions, useWalletBalances } from '@/features/wallet/use-wallet-data'
 import { pct, usd } from '@/lib/format'
 import {
   Body,
@@ -30,29 +28,17 @@ import { FundYield } from '@/components/fund-yield'
 export default function FundScreen() {
   const { fundUsd, settings, updateSettings, sales } = useKasa()
   const { rates } = useRates()
-  const { account, connection } = useMobileWallet()
+  const { account } = useMobileWallet()
   const { selectedNetwork } = useNetwork()
-  const usdc = usdcFor(selectedNetwork.id)
-
-  const bal = useQuery({
-    queryKey: ['balances', selectedNetwork.id, account?.publicKey.toBase58()],
-    queryFn: () => getBalances(connection, account!.publicKey),
-    enabled: !!account,
-    refetchInterval: 30_000,
-  })
-  const usdcBalance = bal.data?.tokens.find((t) => t.mint === usdc.mint)?.amount ?? 0
-  const positions = useQuery({
-    queryKey: ['earn-positions', account?.publicKey.toBase58()],
-    queryFn: () => fetchPositions(account!.publicKey.toBase58()),
-    enabled: !!account && selectedNetwork.id === 'solana:mainnet',
-  })
-  const inYield = (positions.data ?? []).reduce((s, p) => s + p.underlyingUi, 0)
+  const { usdcBalance } = useWalletBalances()
+  const { total: inYield } = useEarnPositions()
   const progress = settings.fundGoalUsd > 0 ? Math.min(1, fundUsd / settings.fundGoalUsd) : 0
+  const [openedAt] = useState(() => Date.now()) // clock read once, keeps render pure
   const uncovered = account && fundUsd > usdcBalance + inYield + 0.01
   const peg = rates?.pegs.usdc
   const pegAlert = peg && Math.abs(peg.usd - 1) > 0.01
 
-  const last30 = sales.filter((s) => s.ts > Date.now() - 30 * 86400_000)
+  const last30 = sales.filter((s) => s.ts > openedAt - 30 * 86400_000)
   const reserved30 = last30.reduce((s, x) => s + x.reserveUsd, 0)
 
   return (

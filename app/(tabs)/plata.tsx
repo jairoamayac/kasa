@@ -8,7 +8,8 @@ import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
 import { fetchPrices } from '@/lib/api'
-import { getBalances } from '@/lib/solana'
+import { useSkrName, useWalletBalances } from '@/features/wallet/use-wallet-data'
+import { SeekerCard } from '@/components/seeker-card'
 import { buildSwapTx, quoteSwap } from '@/lib/jupiter'
 import { num, pct, usd } from '@/lib/format'
 import { COUNTRIES } from '@/shared/countries'
@@ -46,19 +47,15 @@ export default function MoneyScreen() {
   const usdc = usdcFor(selectedNetwork.id)
   const stableMints = new Set((STABLES[selectedNetwork.id] ?? []).map((s) => s.mint))
 
-  const bal = useQuery({
-    queryKey: ['balances', selectedNetwork.id, account?.publicKey.toBase58()],
-    queryFn: () => getBalances(connection, account!.publicKey),
-    enabled: !!account,
-    refetchInterval: 30_000,
-  })
+  const bal = useWalletBalances()
+  const { data: skrName } = useSkrName(account?.publicKey.toBase58())
   const volatile = (bal.data?.tokens ?? []).filter((t) => !stableMints.has(t.mint))
   const prices = useQuery({
     queryKey: ['prices', volatile.map((t) => t.mint).join(',')],
     queryFn: () => fetchPrices(volatile.map((t) => t.mint)),
     enabled: isMainnet && volatile.length > 0,
   })
-  const usdcBalance = bal.data?.tokens.find((t) => t.mint === usdc.mint)?.amount ?? 0
+  const usdcBalance = bal.usdcBalance
   const freeUsdc = Math.max(0, usdcBalance - fundUsd)
 
   const today = new Date()
@@ -153,7 +150,7 @@ export default function MoneyScreen() {
               <Avatar icon="wallet" bg={colors.mintSoft} size={44} />
               <View style={{ flex: 1 }}>
                 <Text style={appStyles.h2}>{shortAddress(account.publicKey.toBase58(), 6)}</Text>
-                <Text style={appStyles.muted}>Conectada con Mobile Wallet Adapter</Text>
+                <Text style={appStyles.muted}>{skrName ? `${skrName} · ` : ''}Mobile Wallet Adapter</Text>
               </View>
               <Pill text={selectedNetwork.label} tone={isMainnet ? 'success' : 'warn'} />
             </View>
@@ -174,6 +171,9 @@ export default function MoneyScreen() {
         />
         {!isMainnet ? <Text style={appStyles.muted}>Devnet usa dinero de prueba. Proteger, Invertir, rendimiento y pagos a otras redes requieren Mainnet.</Text> : null}
       </Card>
+
+      <SectionHeader title="Ecosistema Seeker" />
+      <SeekerCard />
 
       <SectionHeader title="Proteger" />
       <Card>

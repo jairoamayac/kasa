@@ -6,8 +6,8 @@ import { appStyles, colors, F } from '@/constants/app-styles'
 import { STABLES } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
-import { getBalances } from '@/lib/solana'
-import { buildEarnDeposit, buildEarnWithdraw, fetchPositions, fetchVaults } from '@/lib/earn'
+import { buildEarnDeposit, buildEarnWithdraw, fetchVaults } from '@/lib/earn'
+import { useEarnPositions, useWalletBalances } from '@/features/wallet/use-wallet-data'
 import { usd } from '@/lib/format'
 import { planFundYield } from '@/shared/yield'
 import { Art, Btn, Card, Field, Notice, Pill } from '@/components/ui'
@@ -21,20 +21,10 @@ export function FundYield() {
   const { account, connect, connection, signAndSendTransactions } = useMobileWallet()
   const { selectedNetwork } = useNetwork()
   const isMainnet = selectedNetwork.id === 'solana:mainnet'
-  const owner = account?.publicKey.toBase58()
 
   const vaults = useQuery({ queryKey: ['vaults'], queryFn: fetchVaults, staleTime: 5 * 60_000 })
-  const positions = useQuery({
-    queryKey: ['earn-positions', owner],
-    queryFn: () => fetchPositions(owner!),
-    enabled: !!owner && isMainnet,
-    refetchInterval: 60_000,
-  })
-  const balances = useQuery({
-    queryKey: ['balances', selectedNetwork.id, owner],
-    queryFn: () => getBalances(connection, account!.publicKey),
-    enabled: !!owner,
-  })
+  const positions = useEarnPositions()
+  const balances = useWalletBalances()
 
   const stables = STABLES['solana:mainnet']
   const walletStables = Object.fromEntries(
@@ -43,6 +33,8 @@ export function FundYield() {
   const depositedByMint = Object.fromEntries((positions.data ?? []).map((p) => [p.assetMint, p.underlyingUi]))
   const deposited = Object.values(depositedByMint).reduce((s, v) => s + v, 0)
 
+  const walletKey = JSON.stringify(walletStables)
+  const depositedKey = JSON.stringify(depositedByMint)
   const plan = useMemo(
     () =>
       planFundYield({
@@ -54,7 +46,7 @@ export function FundYield() {
         vaults: vaults.data ?? [],
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fundUsd, JSON.stringify(walletStables), JSON.stringify(depositedByMint), settings.liquidBufferPct, settings.daysToOrder, vaults.data],
+    [fundUsd, walletKey, depositedKey, settings.liquidBufferPct, settings.daysToOrder, vaults.data],
   )
 
   async function signAll(build: (signer: string) => Promise<import('@solana/web3.js').VersionedTransaction[]>) {

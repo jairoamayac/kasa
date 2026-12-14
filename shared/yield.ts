@@ -202,7 +202,8 @@ export function planFundYield(input: YieldPlanInput): YieldPlan {
 export function withdrawNeeded(neededUi: number, walletUi: number, depositedUi: number, feeBufferUi = 0): number {
   const short = neededUi + feeBufferUi - walletUi
   if (short <= 0) return 0
-  return round2(Math.min(depositedUi, Math.ceil(short * 100) / 100))
+  // toFixed strips float noise (120.01 - 50 = 70.0099999…) before rounding up to the cent.
+  return round2(Math.min(depositedUi, Math.ceil(Number((short * 100).toFixed(6))) / 100))
 }
 
 function round2(n: number) {

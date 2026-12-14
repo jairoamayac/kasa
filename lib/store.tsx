@@ -62,6 +62,8 @@ export interface Supplier {
   lastPaidAt?: number
   /** Cross-chain payout route id (see shared/crosschain.ts). Undefined = native Solana USDC. */
   payoutRoute?: string
+  /** .skr name the address came from. Payments re-resolve it and stop if it moved. */
+  skrName?: string
 }
 
 export interface SupplierPayment {
@@ -91,6 +93,8 @@ export interface Settings {
   daysToOrder: number
   /** Share of the fund that always stays liquid in the wallet. */
   liquidBufferPct: number
+  /** Seeker Genesis Token check (server-verified via Sign-in-with-Solana). */
+  seeker?: { address: string; verifiedAt: number; devices: number }
 }
 
 export interface KasaState {

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { appStyles, colors } from '@/constants/app-styles'
 import { useKasa } from '@/lib/store'
 import { scan } from '@/lib/scan'
-import { checkDestination, detectNetwork, extractAddress, NETWORK_LABEL } from '@/shared/address'
+import { isSkrName, resolveSkr } from '@/lib/api'
+import { checkDestination, detectNetwork, extractAddress, NETWORK_LABEL, shortAddress } from '@/shared/address'
 import { getRoute, routesFor } from '@/shared/crosschain'
 import { Art, Btn, Card, Field, Notice, Pill, Screen, Segmented } from '@/components/ui'
 
@@ -14,17 +16,25 @@ export default function SupplierFormScreen() {
   const existing = suppliers.find((s) => s.id === id)
   const [name, setName] = useState(existing?.name ?? '')
   const [country, setCountry] = useState(existing?.country ?? 'China')
-  const [address, setAddress] = useState(existing?.address ?? '')
+  const [address, setAddress] = useState(existing?.skrName ?? existing?.address ?? '')
   const [routeId, setRouteId] = useState<string | undefined>(existing?.payoutRoute)
 
-  const clean = extractAddress(address)
+  // A Seeker ID (name.skr) resolves on mainnet to a Solana wallet. Resolved fresh here and again
+  // right before every payment, so a transferred name can never silently redirect funds.
+  const skr = isSkrName(address) ? address.trim().toLowerCase() : null
+  const skrLookup = useQuery({
+    queryKey: ['skr-forward', skr],
+    queryFn: () => resolveSkr(skr!),
+    enabled: !!skr,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+  const clean = skr ? (skrLookup.data ?? '') : extractAddress(address)
   const net = clean ? detectNetwork(clean) : null
   const routes = net ? routesFor(net) : []
-  useEffect(() => {
-    // Keep the route consistent with the detected network.
-    if (net === 'solana') setRouteId(undefined)
-    else if (routes.length && !routes.some((r) => r.id === routeId)) setRouteId(routes[0].id)
-  }, [net, routes, routeId])
+  // Derived, not synced in an effect: the route always matches the detected network.
+  const effectiveRoute = net === 'solana' ? undefined : routes.some((r) => r.id === routeId) ? routeId : routes[0]?.id
 
   const warnings = useMemo(
     () => (clean ? checkDestination(clean, name, suppliers.filter((s) => s.id !== existing?.id), { allowCrossChain: true }) : []),
@@ -32,16 +42,21 @@ export default function SupplierFormScreen() {
   )
   const blocked = warnings.some((w) => w.level === 'block')
 
-  function save() {
+  async function save() {
     if (!name.trim() || !clean) throw new Error('Completa nombre y wallet')
     if (blocked) throw new Error('Corrige la dirección antes de guardar')
-    const sameDest = existing?.address === clean && existing?.payoutRoute === routeId
+    if (skr) {
+      const fresh = await resolveSkr(skr)
+      if (fresh !== clean) throw new Error(`${skr} cambió de dueño mientras guardabas. Revísalo de nuevo.`)
+    }
+    const sameDest = existing?.address === clean && existing?.payoutRoute === effectiveRoute
     const s = upsertSupplier({
       id: existing?.id,
       name: name.trim(),
       country: country.trim(),
       address: clean,
-      payoutRoute: net === 'solana' ? undefined : routeId,
+      payoutRoute: effectiveRoute,
+      skrName: skr ?? undefined,
       verified: sameDest ? existing.verified : false,
     })
     router.replace({ pathname: '/pagar', params: { id: s.id } })
@@ -60,22 +75,40 @@ export default function SupplierFormScreen() {
           onChangeText={setAddress}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="Solana, Tron (T…) o EVM (0x…)"
+          placeholder="tienda.skr, Solana, Tron (T…) o EVM (0x…)"
           style={{ fontFamily: 'monospace', fontSize: 14 }}
         />
         <Btn title="Escanear QR de la wallet" tone="ghost" icon="scan-outline" onPress={async () => { const v = await scan('wallet'); if (v) setAddress(v) }} />
+        {skr ? (
+          skrLookup.isLoading ? (
+            <Pill icon="search" text={`Buscando ${skr} en Solana…`} tone="ink" />
+          ) : skrLookup.data ? (
+            <View style={{ gap: 6, backgroundColor: colors.mintSoft, borderRadius: 18, padding: 14 }}>
+              <Pill icon="at" text={`Seeker ID ${skr}`} tone="success" />
+              <Text style={[appStyles.mono, { color: colors.ink }]} selectable>
+                {skrLookup.data}
+              </Text>
+              <Text style={appStyles.muted}>
+                Revisa con tu proveedor que la wallet termine en …{shortAddress(skrLookup.data, 4).split('…')[1]}. Kasa vuelve a consultar el nombre antes de
+                cada pago.
+              </Text>
+            </View>
+          ) : (
+            <Notice tone="danger">{skrLookup.error ? (skrLookup.error as Error).message : `${skr} no está registrado.`}</Notice>
+          )
+        ) : null}
         {net ? (
           <Pill icon="git-network-outline" text={`Red detectada: ${NETWORK_LABEL[net]}`} tone={net === 'solana' || routes.length ? 'success' : 'danger'} />
         ) : null}
         {routes.length > 1 ? (
           <>
             <Text style={appStyles.label}>¿En qué red y moneda quiere cobrar?</Text>
-            <Segmented value={routeId ?? routes[0].id} onChange={setRouteId} options={routes.map((r) => ({ value: r.id, label: r.label }))} />
+            <Segmented value={effectiveRoute ?? routes[0].id} onChange={setRouteId} options={routes.map((r) => ({ value: r.id, label: r.label }))} />
           </>
         ) : null}
-        {routeId && net !== 'solana' ? (
+        {effectiveRoute ? (
           <Notice tone="brand" title="Pago cross-chain">
-            Tú pagas con USDC en Solana y el proveedor recibe exactamente el monto de la factura en {getRoute(routeId)?.label}. Kasa te
+            Tú pagas con USDC en Solana y el proveedor recibe exactamente el monto de la factura en {getRoute(effectiveRoute)?.label}. Kasa te
             muestra la comisión antes de firmar.
           </Notice>
         ) : null}

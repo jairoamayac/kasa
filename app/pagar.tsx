@@ -1,21 +1,22 @@
 import { useState } from 'react'
 import { Linking, Share, Text, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
-import { PublicKey } from '@solana/web3.js'
-import { useQuery } from '@tanstack/react-query'
+import { PublicKey, VersionedTransaction } from '@solana/web3.js'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { appStyles, colors, F } from '@/constants/app-styles'
 import { usdcFor } from '@/constants/app-config'
 import { useNetwork } from '@/features/network/use-network'
 import { useKasa } from '@/lib/store'
 import { num, shortDate, usd } from '@/lib/format'
-import { buildStableTransfer, explorerTx, getBalances } from '@/lib/solana'
+import { buildStableTransfer, explorerTx } from '@/lib/solana'
 import { buildRelayTx, destExplorer, quotePayout, waitForRelay } from '@/lib/relay'
-import { buildEarnWithdraw, fetchPositions } from '@/lib/earn'
+import { buildEarnWithdraw } from '@/lib/earn'
+import { resolveSkr } from '@/lib/api'
+import { useEarnPositions, useWalletBalances } from '@/features/wallet/use-wallet-data'
+import { paySupplier, SupplierPaymentPorts } from '@/services/supplier-payment'
 import { notify } from '@/lib/notify'
 import { checkDestination, NETWORK_LABEL, detectNetwork, shortAddress } from '@/shared/address'
 import { getRoute, ParsedRelayQuote } from '@/shared/crosschain'
-import { withdrawNeeded } from '@/shared/yield'
 import { Avatar, Body, Btn, Card, Eyebrow, Field, Hero, Notice, Pill, Row, Screen, SectionHeader, StepBadge } from '@/components/ui'
 
 export default function PaySupplierScreen() {
@@ -26,7 +27,6 @@ export default function PaySupplierScreen() {
   const { selectedNetwork } = useNetwork()
   const isMainnet = selectedNetwork.id === 'solana:mainnet'
   const usdc = usdcFor(selectedNetwork.id)
-  const owner = account?.publicKey.toBase58()
   const [amount, setAmount] = useState('')
   const [invoice, setInvoice] = useState('')
   const [docs, setDocs] = useState('')
@@ -34,16 +34,8 @@ export default function PaySupplierScreen() {
   const [progress, setProgress] = useState<string | null>(null)
   const [last, setLast] = useState<{ sig: string; destTx?: string } | null>(null)
 
-  const balances = useQuery({
-    queryKey: ['balances', selectedNetwork.id, owner],
-    queryFn: () => getBalances(connection, account!.publicKey),
-    enabled: !!owner,
-  })
-  const positions = useQuery({
-    queryKey: ['earn-positions', owner],
-    queryFn: () => fetchPositions(owner!),
-    enabled: !!owner && isMainnet,
-  })
+  const balances = useWalletBalances()
+  const positions = useEarnPositions()
 
   if (!supplier) {
     return (
@@ -58,8 +50,8 @@ export default function PaySupplierScreen() {
   const warnings = checkDestination(s.address, '', kasa.suppliers.filter((x) => x.id !== s.id), { allowCrossChain: crossChain })
   const blocked = warnings.some((w) => w.level === 'block')
   const history = kasa.supplierPayments.filter((p) => p.supplierId === s.id)
-  const walletUsdc = balances.data?.tokens.find((t) => t.mint === usdc.mint)?.amount ?? 0
-  const usdcInYield = positions.data?.find((p) => p.assetMint === usdc.mint)?.underlyingUi ?? 0
+  const walletUsdc = balances.usdcBalance
+  const usdcInYield = positions.byMint(usdc.mint)
 
   async function getQuote(value: number) {
     if (!route) throw new Error('Sin ruta')
@@ -70,76 +62,55 @@ export default function PaySupplierScreen() {
     return q
   }
 
-  /** If the wallet is short, pull the difference out of the restock-fund yield first (one extra signature). */
-  async function ensureLiquidity(neededUsdc: number) {
-    const pull = withdrawNeeded(neededUsdc, walletUsdc, usdcInYield, 0.01)
-    if (pull <= 0) return
-    setProgress(`Retirando ${usd(pull)} del rendimiento…`)
+  /** Adapters for the payment use case: MWA signing, Relay, Jupiter Lend, the .skr resolver, the store. */
+  async function ports(): Promise<SupplierPaymentPorts> {
     const acc = account ?? (await connect())
-    const tx = await buildEarnWithdraw(usdc.mint, acc.publicKey.toBase58(), pull)
-    const { context, value } = await connection.getLatestBlockhashAndContext()
-    const sig = await signAndSendTransactions(tx, context.slot)
-    await connection.confirmTransaction({ signature: sig, blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight }, 'confirmed')
-    await Promise.all([balances.refetch(), positions.refetch()])
+    const signAndConfirm = async (built: { tx: VersionedTransaction; minContextSlot: number; blockhash: string; lastValidBlockHeight: number }) => {
+      // On Seeker the wallet (Seed Vault) shows the transaction and asks for fingerprint/PIN.
+      const signature = await signAndSendTransactions(built.tx, built.minContextSlot)
+      await connection.confirmTransaction({ signature, blockhash: built.blockhash, lastValidBlockHeight: built.lastValidBlockHeight }, 'confirmed')
+      return signature
+    }
+    return {
+      isMainnet,
+      walletUsdc,
+      usdcInYield,
+      resolveSkr,
+      withdrawFromYield: async (pull) => {
+        const tx = await buildEarnWithdraw(usdc.mint, acc.publicKey.toBase58(), pull)
+        const { context, value } = await connection.getLatestBlockhashAndContext()
+        await signAndConfirm({ tx, minContextSlot: context.slot, blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight })
+        await Promise.all([balances.refetch(), positions.refetch()])
+      },
+      quoteCrossChain: (value) => quotePayout(acc.publicKey.toBase58(), route!, s.address, value).then((q) => (setQuote(q), q)),
+      sendCrossChain: async (q) => signAndConfirm(await buildRelayTx(connection, acc.publicKey, q)),
+      sendNative: async (value, memo) =>
+        signAndConfirm(await buildStableTransfer(connection, acc.publicKey, new PublicKey(s.address), usdc, value, memo)),
+      trackCrossChain: (requestId) => waitForRelay(requestId),
+      record: (p) => kasa.recordSupplierPayment(p),
+      update: (id, p) => kasa.updateSupplierPayment(id, p),
+      progress: setProgress,
+    }
   }
 
   async function pay(kind: 'test' | 'order') {
-    const value = kind === 'test' ? 1 : num(amount)
-    if (value <= 0) throw new Error('Monto inválido')
-    if (kind === 'order' && !s.verified) throw new Error('Primero haz el pago de prueba de $1 y confirma con el proveedor que lo recibió.')
-    const acc = account ?? (await connect())
     setLast(null)
     try {
-      if (route) {
-        // Cross-chain: supplier receives exactly `value` on their network.
-        const q = await getQuote(value)
-        await ensureLiquidity(q.sendUi)
-        const fresh = await quotePayout(acc.publicKey.toBase58(), route, s.address, value)
-        setProgress('Firma en tu wallet…')
-        const { tx, minContextSlot, blockhash, lastValidBlockHeight } = await buildRelayTx(connection, acc.publicKey, fresh)
-        const signature = await signAndSendTransactions(tx, minContextSlot)
-        await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-        const payId = kasa.recordSupplierPayment({
-          supplierId: s.id,
-          amountUsd: value,
+      const out = await paySupplier(
+        {
+          supplier: s,
           kind,
-          signature,
-          note: invoice,
+          amount: num(amount),
+          invoice,
           docs,
-          route: route.id,
-          requestId: fresh.requestId ?? undefined,
-          paidUsdc: fresh.sendUi,
-          status: 'pending',
-        })
-        setLast({ sig: signature })
-        if (fresh.requestId) {
-          setProgress(`Entregando en ${route.label}…`)
-          const st = await waitForRelay(fresh.requestId)
-          kasa.updateSupplierPayment(payId, { status: st.status, destTx: st.destTx })
-          setLast({ sig: signature, destTx: st.destTx })
-          if (st.status === 'success') notify('Proveedor pagado', `${s.name} recibió ${value} ${route.symbol} en ${route.label}`)
-          if (st.status === 'refund') throw new Error('La ruta falló y Relay te devolvió los fondos en Solana.')
-        }
-      } else {
-        await ensureLiquidity(value)
-        const memo = kind === 'test' ? `Kasa prueba ${s.name}` : `Kasa pedido ${invoice || ''}`.trim()
-        const { tx, minContextSlot, blockhash, lastValidBlockHeight } = await buildStableTransfer(
-          connection,
-          acc.publicKey,
-          new PublicKey(s.address),
-          usdc,
-          value,
-          memo.slice(0, 120),
-        )
-        setProgress('Firma en tu wallet…')
-        // The wallet (Seed Vault on Seeker) shows the transaction and asks for fingerprint/PIN.
-        const signature = await signAndSendTransactions(tx, minContextSlot)
-        await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-        kasa.recordSupplierPayment({ supplierId: s.id, amountUsd: value, kind, signature, note: invoice, docs })
-        setLast({ sig: signature })
-      }
+          routeId: route?.id,
+          routeLabel: route?.label,
+        },
+        await ports(),
+      )
+      setLast({ sig: out.signature, destTx: out.destTx })
+      if (route && out.status === 'success') notify('Proveedor pagado', `${s.name} recibió ${num(amount) || 1} ${route.symbol} en ${route.label}`)
     } finally {
-      setProgress(null)
       setQuote(null)
       balances.refetch()
     }
@@ -182,6 +153,7 @@ export default function PaySupplierScreen() {
           </View>
         </View>
         <View style={{ gap: 4 }}>
+          {s.skrName ? <Pill icon="at" text={`${s.skrName} · se confirma antes de cada pago`} tone="brand" /> : null}
           <Eyebrow>Recibe</Eyebrow>
           <Text style={{ fontFamily: F.b, fontSize: 20, color: '#FFF', letterSpacing: -0.4 }}>{destLabel}</Text>
           <Text style={{ fontFamily: 'monospace', fontSize: 13, color: colors.onDarkMuted }}>

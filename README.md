@@ -10,7 +10,8 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 |---|---|
 | 📱 APK | [Download `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest/download/kasa.apk) · [all releases](https://github.com/jairoamayac/kasa/releases) |
 | 🎬 Demo video | _link to be added_ |
-| 🧪 Tests | `npm test`: 19 unit tests on pricing, rates, token risk, address safety, yield planning and cross-chain quotes |
+| 🧪 Tests | `npm test`: 28 unit tests on pricing, rates, token risk, address safety, yield planning, cross-chain quotes and the supplier-payment use case |
+| 🏗️ Architecture | [ARCHITECTURE.md](ARCHITECTURE.md): C4 diagrams, patterns applied, anti-patterns fixed |
 
 ---
 
@@ -84,6 +85,18 @@ Venezuela's official and parallel rates come from DolarApi, because CoinGecko do
 - **Jupiter Lend Earn** (`lite-api.jup.ag/lend/v1/earn/{tokens,positions,deposit,withdraw}`) returns unsigned transactions that the merchant signs over MWA. Several deposits are signed in a single wallet prompt.
 - **Relay** (`api.relay.link/quote/v2`, `/intents/status/v3`) returns Solana instructions plus address lookup tables. Kasa compiles them into a v0 transaction for MWA. Tested on 11 Dec 2026 against mainnet with a 150 USDT payout: Tron fee $0.99, BNB Chain fee $0.16, transaction 302 bytes.
 
+## Seeker ecosystem
+
+Kasa plugs into what a Seeker owner already has instead of asking for new accounts:
+
+| Seeker / Solana Mobile piece | How Kasa uses it | Where |
+|---|---|---|
+| **Seed Vault** via Mobile Wallet Adapter | Every payment, swap, change and yield deposit is signed on-device with fingerprint or PIN. Kasa never sees a key | `lib/solana.ts`, `services/supplier-payment.ts` |
+| **Seeker ID (.skr names)** | Pay a supplier at `proveedor.skr` instead of a 44-character address. Kasa resolves the name, shows the full address to confirm, **re-resolves it right before every payment** and stops if it moved. Mi plata and receipts show the store's own `.skr` name | `app/proveedor.tsx`, `worker/src/routes/skr.ts` (`@solana-mobile/skr-domain`) |
+| **Seeker Genesis Token** | "Tienda verificada en Seeker" badge: the merchant signs a Sign-in-with-Solana message (no funds move), the Kasa API verifies the signature and checks that the same wallet holds an SGT | `components/seeker-card.tsx`, `worker/src/routes/seeker.ts` (`@solana-mobile/skr-genesis-token`, `@solana/wallet-standard-util`) |
+| **Solana Pay** | Customer checkout QR with a unique `reference` for detection | `app/cobrar.tsx` |
+| **dApp Store** | Release process documented; listing not submitted yet | [docs/PUBLISHING.md](docs/PUBLISHING.md) |
+
 ## Works today vs roadmap
 
 **Works today (in this repo):** everything in the module table above.
@@ -93,13 +106,13 @@ Venezuela's official and parallel rates come from DolarApi, because CoinGecko do
 
 **Roadmap (not claimed as built):**
 
-- Seeker Genesis Token verification. It needs SIWS and a server-side check.
 - OCR for supplier invoices.
 - Executing deposits in protocols other than Jupiter Lend. Kamino and others are shown for comparison only.
 - Multi-step cross-chain routes. Kasa only accepts single-transaction Relay routes and refuses the rest.
 - Multi-device sync and an employee role.
 - Real price-update rules per product category.
-- dApp Store publishing.
+- dApp Store listing (process in [docs/PUBLISHING.md](docs/PUBLISHING.md); needs the developer's own keystore and publisher wallet).
+- The Seeker Genesis Token badge is built and its signature checks are tested, but the token lookup needs a keyed mainnet RPC (`SOLANA_RPC_URL_SECRET`). Public RPCs refuse that call from Cloudflare Workers; without the key the badge answers "todavía no está activa".
 
 ## Run it
 
@@ -114,8 +127,11 @@ npx expo run:android          # dev build on a device/emulator with a wallet app
 
 ```bash
 cd worker
-npx wrangler secret put COINGECKO_API_KEY   # your Demo or Analyst key
-npm run deploy                               # → https://kasa-api.<you>.workers.dev
+npm install
+npx wrangler secret put COINGECKO_API_KEY      # your Demo or Analyst key
+openssl rand -hex 32 | npx wrangler secret put SIWS_SECRET   # signs Seeker badge challenges
+npx wrangler secret put SOLANA_RPC_URL_SECRET  # optional keyed mainnet RPC (needed for the SGT check)
+npm run deploy                                  # → https://kasa-api.<you>.workers.dev
 ```
 
 Set `COINGECKO_PLAN=demo` in `wrangler.toml` for a free Demo key, or `pro` for Analyst and above.
@@ -132,10 +148,13 @@ Set `COINGECKO_PLAN=demo` in `wrangler.toml` for a free Demo key, or `pro` for A
 ## Project layout
 
 ```
-app/              expo-router screens: (tabs)/index Vender, costear, fondo, proveedores, plata; cobrar, producto, proveedor, pagar, scanner
-lib/              api client, store, Solana Pay + SPL transfers, Jupiter, notifications, scanner bus
-shared/           pure, unit-tested logic shared by app and worker: rates, pricing, token-check, address safety, country presets
-worker/           Cloudflare Worker (Kasa API) — keeps the CoinGecko key server-side
+app/              screens (expo-router): (tabs)/index Vender, costear, fondo, proveedores, plata; cobrar, producto, proveedor, pagar, scanner
+components/       design system (ui.tsx), tab bar, rate hero, restock-fund yield, Seeker card
+services/         application use cases with injected ports (supplier-payment) + tests with fakes
+features/         shared react-query hooks (wallet balances, Jupiter Lend positions, .skr label), network switch
+lib/              adapters: Kasa API client, store, Solana Pay + SPL, Relay, Jupiter, notifications
+shared/           pure, unit-tested domain shared by app and worker: rates, pricing, token-check, address safety, yield, cross-chain
+worker/           Cloudflare Worker (Kasa API): router + routes/market, skr, seeker. Keeps every key server-side
 ```
 
 ## Design grounded in research
