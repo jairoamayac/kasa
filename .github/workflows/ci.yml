@@ -12,3 +12,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm test
+      - name: Typecheck Kasa API (worker)
+        working-directory: worker
+        run: npm ci --no-audit --no-fund && ../node_modules/.bin/tsc -p .
