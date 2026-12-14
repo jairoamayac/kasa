@@ -1,3 +1,4 @@
+import { getLang } from '@/shared/i18n'
 export function usd(n: number | null | undefined, digits = 2): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—'
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
@@ -24,5 +25,6 @@ export function uid(): string {
 
 export function shortDate(ts: number): string {
   const d = new Date(ts)
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  const loc = getLang() === 'en' ? 'en-US' : 'es'
+  return `${d.toLocaleDateString(loc)} ${d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}`
 }

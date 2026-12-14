@@ -5,11 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { appStyles, colors, F } from '@/constants/app-styles'
 import { resolveScan } from '@/lib/scan-bus'
 import { Btn, Field } from '@/components/ui'
+import { t } from '@/shared/i18n'
 
-const TITLES: Record<string, string> = {
-  product: 'Escanea el código de barras del producto',
-  wallet: 'Escanea el QR de la wallet',
-  token: 'Escanea el QR o la dirección del token',
+const TITLES: Record<string, () => string> = {
+  product: () => t('Escanea el código de barras del producto', "Scan the product's barcode"),
+  wallet: () => t('Escanea el QR de la wallet', 'Scan the wallet QR'),
+  token: () => t('Escanea el QR o la dirección del token', 'Scan the QR or token address'),
 }
 
 export default function ScannerScreen() {
@@ -37,7 +38,7 @@ export default function ScannerScreen() {
 
   return (
     <View style={[appStyles.screen, { padding: 16, gap: 12 }]}>
-      <Text style={[appStyles.h2, { fontSize: 22 }]}>{TITLES[mode] ?? TITLES.product}</Text>
+      <Text style={[appStyles.h2, { fontSize: 22 }]}>{(TITLES[mode] ?? TITLES.product)()}</Text>
       <View style={{ flex: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.night, minHeight: 280 }}>
         {permission?.granted ? (
           <CameraView
@@ -70,21 +71,21 @@ export default function ScannerScreen() {
           </View>
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, gap: 12 }}>
-            <Text style={{ color: '#FFF', textAlign: 'center', fontFamily: F.sb }}>Kasa necesita la cámara para escanear.</Text>
-            <Btn title="Dar permiso" onPress={() => requestPermission().then(() => {})} tone="primary" />
+            <Text style={{ color: '#FFF', textAlign: 'center', fontFamily: F.sb }}>{t('Kasa necesita la cámara para escanear.', 'Kasa needs the camera to scan.')}</Text>
+            <Btn title={t('Dar permiso', 'Allow camera')} onPress={() => requestPermission().then(() => {})} tone="primary" />
           </View>
         )}
       </View>
-      <Field label="¿Sin cámara? Escríbelo" value={manual} onChangeText={setManual} autoCapitalize="none" />
+      <Field label={t('¿Sin cámara? Escríbelo', 'No camera? Type it')} value={manual} onChangeText={setManual} autoCapitalize="none" />
       <View style={appStyles.row}>
         <View style={{ flex: 1 }}>
-          <Btn title="Usar texto" tone="primary" disabled={!manual.trim()} onPress={() => finish(manual.trim())} />
+          <Btn title={t('Usar texto', 'Use text')} tone="primary" disabled={!manual.trim()} onPress={() => finish(manual.trim())} />
         </View>
         <View style={{ flex: 1 }}>
-          <Btn title="Cancelar" tone="ghost" onPress={() => finish(null)} />
+          <Btn title={t('Cancelar', 'Cancel')} tone="ghost" onPress={() => finish(null)} />
         </View>
       </View>
-      <Text style={[appStyles.muted, { color: colors.muted }]}>Funciona con códigos de barras EAN/UPC y QR.</Text>
+      <Text style={[appStyles.muted, { color: colors.muted }]}>{t('Funciona con códigos de barras EAN/UPC y QR.', 'Works with EAN/UPC barcodes and QR codes.')}</Text>
     </View>
   )
 }

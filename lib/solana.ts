@@ -11,9 +11,10 @@ import {
   createAssociatedTokenAccountIdempotentInstruction,
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
+  TOKEN_2022_PROGRAM_ID,
 } from '@solana/spl-token'
 import { createMemoInstruction } from '@solana/spl-memo'
-import type { StableMint } from '@/constants/app-config'
+import { AppConfig, type StableMint } from '@/constants/app-config'
 
 /** Solana Pay transfer-request URL (spec: https://docs.solanapay.com/spec). */
 export function buildSolanaPayUrl(params: {
@@ -134,5 +135,25 @@ export function isValidSolanaAddress(a: string): boolean {
     return new PublicKey(a).toBytes().length === 32
   } catch {
     return false
+  }
+}
+
+/**
+ * The wallet's Token-2022 accounts on MAINNET (Seeker Genesis Tokens live only there), whatever
+ * network the app is on. Sent to the Kasa API as an untrusted hint: the server re-reads each one.
+ */
+export async function listToken2022Accounts(owner: PublicKey): Promise<string[]> {
+  const mainnet = AppConfig.networks.find((n) => n.id === 'solana:mainnet')!
+  const conn = new Connection(mainnet.url, 'confirmed')
+  // The public mainnet RPC drops or rate-limits requests often enough to matter on a phone; a
+  // failure here is a flaky network, not a verdict, so retry briefly before giving up.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await conn.getTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ID })
+      return res.value.map((a) => a.pubkey.toBase58()).slice(0, 40)
+    } catch (e) {
+      if (attempt >= 2) throw e
+      await new Promise((r) => setTimeout(r, 600 * (attempt + 1)))
+    }
   }
 }

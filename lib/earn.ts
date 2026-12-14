@@ -2,6 +2,7 @@ import { VersionedTransaction } from '@solana/web3.js'
 import { AppConfig } from '@/constants/app-config'
 import { parseJupiterEarnTokens, Vault } from '@/shared/yield'
 import { toBaseUnits } from '@/shared/crosschain'
+import { t } from '@/shared/i18n'
 
 /** Jupiter Lend Earn (mainnet). The lite host works without an API key. */
 const LEND = process.env.EXPO_PUBLIC_JUPITER_LEND_API ?? 'https://lite-api.jup.ag/lend/v1'
@@ -54,7 +55,7 @@ async function earnTx(kind: 'deposit' | 'withdraw', asset: string, signer: strin
     method: 'POST',
     body: JSON.stringify({ asset, signer, amount: toBaseUnits(amountUi.toFixed(decimals), decimals) }),
   })) as { transaction?: string }
-  if (!json.transaction) throw new Error('Jupiter Lend no devolvió transacción')
+  if (!json.transaction) throw new Error(t('Jupiter Lend no devolvió transacción', 'Jupiter Lend returned no transaction'))
   const bytes = Uint8Array.from(globalThis.atob(json.transaction), (c) => c.charCodeAt(0))
   return VersionedTransaction.deserialize(bytes)
 }

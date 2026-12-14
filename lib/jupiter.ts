@@ -1,4 +1,5 @@
 import { VersionedTransaction } from '@solana/web3.js'
+import { t } from '@/shared/i18n'
 
 /**
  * "Proteger" / "Invertir": swaps through Jupiter (mainnet only; Jupiter does not route on devnet).
@@ -40,7 +41,7 @@ export async function buildSwapTx(quote: SwapQuote, userPublicKey: string): Prom
   })
   if (!res.ok) throw new Error(`Jupiter swap ${res.status}`)
   const json = (await res.json()) as { swapTransaction?: string; error?: string }
-  if (!json.swapTransaction) throw new Error(json.error ?? 'Jupiter no devolvió transacción')
+  if (!json.swapTransaction) throw new Error(json.error ?? t('Jupiter no devolvió transacción', 'Jupiter returned no transaction'))
   const bytes = Uint8Array.from(globalThis.atob(json.swapTransaction), (c) => c.charCodeAt(0))
   return VersionedTransaction.deserialize(bytes)
 }

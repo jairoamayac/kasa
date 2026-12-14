@@ -1,6 +1,7 @@
 import { AppConfig } from '@/constants/app-config'
 import { buildRatesSnapshot, RatesSnapshot } from '@/shared/rates'
 import type { TokenCheckResult } from '@/shared/token-check'
+import { getLang, t } from '@/shared/i18n'
 
 async function getJson(url: string): Promise<unknown> {
   const res = await fetch(url, { headers: { accept: 'application/json' } })
@@ -31,10 +32,10 @@ export async function fetchRates(country: string): Promise<RatesSnapshot & { via
 
 export async function checkToken(mint: string, amountUsd: number): Promise<TokenCheckResult> {
   if (!AppConfig.apiUrl) {
-    throw new Error('El escáner de tokens necesita la Kasa API (CoinGecko on-chain requiere clave). Configura EXPO_PUBLIC_KASA_API_URL.')
+    throw new Error(t('El escáner de tokens necesita la Kasa API (CoinGecko on-chain requiere clave). Configura EXPO_PUBLIC_KASA_API_URL.', 'The token scanner needs the Kasa API (CoinGecko on-chain needs a key). Set EXPO_PUBLIC_KASA_API_URL.'))
   }
   const json = (await getJson(
-    `${AppConfig.apiUrl}/token-check?mint=${encodeURIComponent(mint)}&amount=${amountUsd}`,
+    `${AppConfig.apiUrl}/token-check?mint=${encodeURIComponent(mint)}&amount=${amountUsd}&lang=${getLang()}`,
   )) as TokenCheckResult & { error?: string }
   if (json.error) throw new Error(json.error)
   return json
@@ -55,7 +56,7 @@ export async function fetchPrices(mints: string[]): Promise<Record<string, numbe
 /* ---------- Seeker ecosystem (.skr names, Seeker Genesis Token badge) ---------- */
 
 async function apiJson(path: string, init?: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
-  if (!AppConfig.apiUrl) throw new Error('Kasa API no configurada')
+  if (!AppConfig.apiUrl) throw new Error(t('Kasa API no configurada', 'Kasa API not configured'))
   const res = await fetch(`${AppConfig.apiUrl}${path}`, {
     ...init,
     headers: { accept: 'application/json', 'content-type': 'application/json', ...(init?.headers ?? {}) },
@@ -79,14 +80,14 @@ export async function resolveSkr(name: string): Promise<string | null> {
   const { status, body } = await apiJson(`/skr/resolve?name=${encodeURIComponent(name.trim().toLowerCase())}`, { cache: 'no-store' })
   if (status === 200 && typeof body.address === 'string') return body.address
   if (status === 404 && body.error === 'not registered') return null
-  if (status === 400) throw new Error('Nombre .skr inválido')
-  throw new Error('No se pudo consultar el nombre .skr. Intenta de nuevo.')
+  if (status === 400) throw new Error(t('Nombre .skr inválido', 'Invalid .skr name'))
+  throw new Error(t('No se pudo consultar el nombre .skr. Intenta de nuevo.', 'Could not look up the .skr name. Try again.'))
 }
 
 /** Reverse lookup for DISPLAY only: the wallet's own primary .skr name, or null. */
 export async function reverseSkr(address: string): Promise<string | null> {
   const { status, body } = await apiJson(`/skr/reverse?address=${address}`)
-  if (status !== 200) throw new Error('Seeker ID no disponible')
+  if (status !== 200) throw new Error(t('Seeker ID no disponible', 'Seeker ID unavailable'))
   return typeof body.domain === 'string' ? body.domain : null
 }
 
@@ -106,7 +107,7 @@ export interface SeekerChallenge {
 
 export async function seekerChallenge(): Promise<SeekerChallenge> {
   const { status, body } = await apiJson('/seeker/challenge', { method: 'POST' })
-  if (status !== 200) throw new Error(String(body.error ?? 'Verificación Seeker no disponible'))
+  if (status !== 200) throw new Error(String(body.error ?? t('Verificación Seeker no disponible', 'Seeker verification unavailable')))
   return body as unknown as SeekerChallenge
 }
 
@@ -115,9 +116,11 @@ export async function seekerVerify(input: {
   token: string
   signature: number[]
   signedMessage: number[]
+  /** Untrusted hint for the server: the wallet's Token-2022 accounts on mainnet. */
+  tokenAccounts: string[]
 }): Promise<{ verified: boolean; devices: number }> {
   const { status, body } = await apiJson('/seeker/verify', { method: 'POST', body: JSON.stringify(input) })
-  if (status === 503) throw new Error('La verificación Seeker todavía no está activa en el servidor.')
-  if (status !== 200) throw new Error(String(body.error ?? 'No se pudo verificar'))
+  if (status === 503) throw new Error(t('La verificación Seeker todavía no está activa en el servidor.', 'Seeker verification is not enabled on the server yet.'))
+  if (status !== 200) throw new Error(String(body.error ?? t('No se pudo verificar', 'Could not verify')))
   return { verified: !!body.verified, devices: Number(body.devices ?? 0) }
 }

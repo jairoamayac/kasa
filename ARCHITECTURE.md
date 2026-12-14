@@ -92,7 +92,9 @@ Dependency rule: arrows point inward. `shared/` imports nothing from the app; `s
 | `GET /skr/resolve` | `routes/skr.ts` | Forward lookup. **Never caches a resolved address** (names are transferable); caches misses for 60 s |
 | `GET /skr/reverse` | `routes/skr.ts` | Primary name only (chosen by the wallet, not pushed onto it). Cached 1 h. Display only |
 | `POST /seeker/challenge` | `routes/seeker.ts` | Issues the full SIWS payload (mainnet, 5-min expiry) + HMAC token. Stateless |
-| `POST /seeker/verify` | `routes/seeker.ts` | HMAC check → `verifySignIn` with the key derived **from the address** → Seeker Genesis Token lookup for that same address |
+| `POST /seeker/verify` | `routes/seeker.ts`, `sgt.ts` | HMAC check → `verifySignIn` with the key derived **from the address** → Seeker Genesis Token check for that same address (hinted reads, see §6) |
+
+Mainnet reads go through `src/rpc.ts`, a failover transport (keyed RPC if set → Tatum gateway → PublicNode). Measured from Cloudflare on 14 Dec 2026: `api.mainnet-beta` answers 403 to Workers and PublicNode mostly 429.
 
 Error contract: `400` bad input (before any RPC call), `401` bad signature/challenge, `404` not registered, `405`, `413` body > 8 KB, `503` upstream RPC down (an outage is never reported as "no name").
 
@@ -103,19 +105,24 @@ Error contract: `400` bad input (before any RPC call), `401` bad signature/chall
 | **Information Expert** (GRASP) | `shared/pricing.ts`, `shared/address.ts`, `shared/token-check.ts` | Rules about money live with the data they need, testable without React | — |
 | **Controller** (GRASP) + **Dependency Inversion** | `services/supplier-payment.ts` | The payment flow used to live inside the screen. Now the screen collects input; the service decides; ports are injected | One more indirection when reading the code |
 | **Adapter** (GoF) | `lib/relay.ts`, `lib/earn.ts`, `worker/src/routes/market.ts#coingecko` | Third-party response shapes stop at the boundary; Relay instructions → v0 tx, CoinGecko Demo/Pro host differences | Adapters must track upstream API changes |
-| **Facade** | `lib/api.ts` | One client for the Kasa API with typed results and Spanish error messages | — |
+| **Facade** | `lib/api.ts` | One client for the Kasa API with typed results and translated error messages | — |
+| **Inline translation pairs** | `shared/i18n.ts` | Two languages without a key file: every string is `t('es', 'en')`, so a translation cannot drift from its source. Code that also runs in the Worker takes an explicit `lang` (`pick`) instead of the app-wide setting, because one isolate serves many requests | Strings are longer at the call site; a third language would justify a catalogue |
 | **Front Controller / route table** | `worker/src/index.ts` | Replaced one large `switch`; each route is a named handler, errors mapped in one place | — |
 | **Strategy** | `shared/crosschain.ts` routes, `shared/rates.ts` per-country sources | Supplier network (Tron, BNB, Base…) and rate source (VE vs CoinGecko) vary without `if` chains | — |
 | **Fallback** | `lib/api.ts#fetchRates` | Kasa API down → keyless CoinGecko `/simple/price`; the token scanner refuses rather than guesses | Fallback data is coarser |
 
-## 5. Anti-patterns found and fixed (v0.3.0)
+## 5. Anti-patterns and defects found and fixed (v0.3–v0.4)
 
 | Anti-pattern | Symptom | Fix |
 |---|---|---|
+| **Premature state change** | A cross-chain $1 test payment marked the supplier verified before Relay delivered; a refunded route still unlocked the real order | `testPaymentDelivered()` in the service; the store verifies only on native confirmation or Relay `success` (tested) |
 | **Shotgun Surgery** | Wallet balances queried in 4 screens and Jupiter positions in 3, with different keys and refresh rates. Changing one meant editing seven places, and caches disagreed | `features/wallet/use-wallet-data.ts` with `walletKeys` |
 | **Smart UI / controller in the view** | `app/pagar.tsx` built quotes, withdrew from yield, signed, confirmed, recorded and polled Relay inline | `services/supplier-payment.ts` + 8 unit tests with fakes |
 | **Lava Flow** | 16 template files (`features/account/*`, unused network UI, `ellipsify`, `lamports-to-sol`) never reached from `app/` | Deleted after an import-graph reachability check |
 | **God switch** | The Worker's single `fetch` handled every route and error | Route table + `HttpError` + per-domain route modules |
+| **Leaky library assumption** (found on the emulator, v0.4.0) | `@wallet-ui` turned MWA's base64 `signature`/`signed_message` into the bytes of the base64 *text*, so every Seeker sign-in reached the Worker as an 88-byte "signature" and was rejected | `shared/sign-in-bytes.ts` normalises both fields before sending (tested); the Worker keeps its strict 64-byte check |
+| **Spec drift** (found on the emulator, v0.4.0) | The SIWS nonce was base64url; wallets require 8+ alphanumeric characters and refused the payload | Hex nonce in `routes/seeker.ts` |
+| **Raw errors in the UI** | A DNS failure showed `java.net.UnknownHostException…` to the shop owner | `utils/format-error.ts` maps network, cancel, no-wallet, low-balance and expiry errors to plain sentences in both languages (tested) |
 
 A real bug surfaced while writing the service tests: `withdrawNeeded` rounded `120.01 − 50` up to **70.02** (float noise), pulling a cent too many from yield. Fixed in `shared/yield.ts`; covered by a test.
 
@@ -124,9 +131,9 @@ A real bug surfaced while writing the service tests: `withdrawNeeded` rounded `1
 - **No secret in the APK.** CoinGecko key, keyed RPC URL and the SIWS HMAC secret are Worker secrets.
 - **Address-poisoning defense** (`shared/address.ts`): look-alike detection against saved suppliers, mandatory $1 test payment before the first order, network detection (Solana/Tron/EVM).
 - **.skr payees are re-resolved right before signing** (`assertSkrStillMatches`). If the name moved, the payment stops and the merchant must re-confirm with the supplier.
-- **Seeker badge**: the server issues the SIWS payload (domain, nonce, expiry, `solana:mainnet`), and verifies with the public key derived from the claimed address, never one sent by the client. Challenges are stateless HMAC tokens; a replay inside 5 minutes re-proves the same fact and unlocks nothing, so no nonce store is needed. A reward-bearing flow would need single-use nonces (Durable Object).
+- **Seeker badge**: the server issues the SIWS payload (domain, nonce, expiry, `solana:mainnet`), and verifies with the public key derived from the claimed address, never one sent by the client. **Genesis Token without indexed RPC:** public RPCs refuse `getTokenAccountsByOwner` from Cloudflare, so the phone (which can call it from its own IP) sends its Token-2022 account addresses as a hint. The Worker never trusts it: it re-reads each account with `getMultipleAccounts` and keeps one only if it is owned by Token-2022, decodes as an initialized account whose owner is the verified address with a balance above 0 (`shared/token-account.ts`), and its mint decodes as an SGT mint (`isSeekerGenesisTokenMint`). A forged hint can only produce `false`. Checked against a real SGT holder on mainnet (member #122055), and a stolen hint returns `false`. Challenges are stateless HMAC tokens; a replay inside 5 minutes re-proves the same fact and unlocks nothing, so no nonce store is needed. A reward-bearing flow would need single-use nonces (Durable Object).
 - **Non-custodial**: every transaction is built unsigned and signed by the merchant's wallet through Mobile Wallet Adapter (Seed Vault on Seeker).
 
 ## 7. Testing
 
-`npm test` runs 28 tests (Node test runner via `tsx`) over the domain (`shared/*.test.ts`) and the application service (`services/*.test.ts`). The service tests use in-memory fakes for every port, so they assert the order of side effects (e.g. *quote → withdraw → re-quote → sign → record → track*) without a network or wallet.
+`npm test` runs 45 tests (Node test runner via `tsx`) over the domain (`shared/*.test.ts`) and the application service (`services/*.test.ts`). The service tests use in-memory fakes for every port, so they assert the order of side effects (e.g. *quote → withdraw → re-quote → sign → record → track*) without a network or wallet.

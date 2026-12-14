@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { appStyles, colors } from '@/constants/app-styles'
 import { useNetwork } from '@/features/network/use-network'
-import { useKasa } from '@/lib/store'
+import { fundLabel, useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
 import { useEarnPositions, useWalletBalances } from '@/features/wallet/use-wallet-data'
 import { pct, usd } from '@/lib/format'
@@ -24,6 +24,7 @@ import {
   TabScreen,
 } from '@/components/ui'
 import { FundYield } from '@/components/fund-yield'
+import { t } from '@/shared/i18n'
 
 export default function FundScreen() {
   const { fundUsd, settings, updateSettings, sales } = useKasa()
@@ -42,42 +43,45 @@ export default function FundScreen() {
   const reserved30 = last30.reduce((s, x) => s + x.reserveUsd, 0)
 
   return (
-    <TabScreen title="Reponer" subtitle="fondo para el próximo pedido">
+    <TabScreen title={t('Reponer', 'Restock')} subtitle={t('fondo para el próximo pedido', 'fund for the next order')}>
       <Hero art="coins" artSize={112}>
-        <Eyebrow>Apartado · {settings.fundLabel}</Eyebrow>
+        <Eyebrow>{t('Apartado', 'Set aside')} · {fundLabel(settings)}</Eyebrow>
         <Num size={54}>{usd(fundUsd)}</Num>
         <View style={{ gap: 8 }}>
           <ProgressBar value={progress} />
           <Body muted>
-            {pct(progress, 0)} de la meta de {usd(settings.fundGoalUsd, 0)} · cada venta aparta el {settings.reservePct}% del costo
+            {t('{p} de la meta de {goal} · cada venta aparta el {r}% del costo', '{p} of the {goal} goal · each sale sets aside {r}% of cost', { p: pct(progress, 0), goal: usd(settings.fundGoalUsd, 0), r: settings.reservePct })}
           </Body>
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <GlassTile>
-            <Stat label="USDC en wallet" value={account ? usd(usdcBalance) : '—'} sub={account ? selectedNetwork.label : 'Sin conectar'} size={18} />
+            <Stat label={t('USDC en wallet', 'USDC in wallet')} value={account ? usd(usdcBalance) : '—'} sub={account ? selectedNetwork.label : t('Sin conectar', 'Not connected')} size={18} />
           </GlassTile>
           <GlassTile>
-            <Stat label="Rindiendo" value={usd(inYield)} sub="Jupiter Lend" size={18} />
+            <Stat label={t('Rindiendo', 'Earning')} value={usd(inYield)} sub="Jupiter Lend" size={18} />
           </GlassTile>
         </View>
       </Hero>
 
       {uncovered ? (
-        <Notice tone="warn" title="Tu fondo no está todo en USDC">
-          El fondo es {usd(fundUsd)} pero en USDC (wallet + rendimiento) tienes {usd(usdcBalance + inYield)}. Si cobraste en efectivo o en
-          moneda local, pasa esa parte a USDC para protegerla; si la gastaste, repón antes de que llegue la factura.
+        <Notice tone="warn" title={t('Tu fondo no está todo en USDC', 'Your fund is not all in USDC')}>
+          {t(
+            'El fondo es {fund} pero en USDC (wallet + rendimiento) tienes {usdc}. Si cobraste en efectivo o en moneda local, pasa esa parte a USDC para protegerla; si la gastaste, repón antes de que llegue la factura.',
+            'The fund is {fund} but you hold {usdc} in USDC (wallet + yield). If you were paid in cash or local currency, move that part to USDC to protect it; if you spent it, top it up before the invoice is due.',
+            { fund: usd(fundUsd), usdc: usd(usdcBalance + inYield) },
+          )}
         </Notice>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Card tint={colors.butter} style={{ flex: 1 }}>
-          <Stat label="Apartado 30 días" value={usd(reserved30)} sub={`${last30.length} ${last30.length === 1 ? 'venta' : 'ventas'}`} size={22} />
+          <Stat label={t('Apartado 30 días', 'Set aside, 30 days')} value={usd(reserved30)} sub={`${last30.length} ${last30.length === 1 ? t('venta', 'sale') : t('ventas', 'sales')}`} size={22} />
         </Card>
         <Card tint={pegAlert ? colors.badSoft : colors.mintSoft} style={{ flex: 1 }}>
-          <Stat label="Precio de USDC" value={peg ? `$${peg.usd.toFixed(4)}` : '—'} sub={pegAlert ? 'Alerta de paridad' : 'Paridad estable'} size={22} />
+          <Stat label={t('Precio de USDC', 'USDC price')} value={peg ? `$${peg.usd.toFixed(4)}` : '—'} sub={pegAlert ? t('Alerta de paridad', 'Peg alert') : t('Paridad estable', 'Stable peg')} size={22} />
         </Card>
       </View>
-      {pegAlert ? <Notice tone="danger">USDC se separó más de 1% del dólar. Considera no recibir más hasta que se estabilice.</Notice> : null}
+      {pegAlert ? <Notice tone="danger">{t('USDC se separó más de 1% del dólar. Considera no recibir más hasta que se estabilice.', 'USDC moved more than 1% away from the dollar. Consider not accepting more until it settles.')}</Notice> : null}
       <View style={{ paddingHorizontal: 4, gap: 4 }}>
         <Text style={appStyles.muted}>USDT: {rates?.pegs.usdt ? `$${rates.pegs.usdt.usd.toFixed(4)}` : '—'} · USDC 24h: {peg?.change24h?.toFixed(2) ?? '—'}%</Text>
         <CoinGeckoAttribution />
@@ -85,25 +89,25 @@ export default function FundScreen() {
 
       <FundYield />
 
-      <SectionHeader title="Configurar fondo" />
+      <SectionHeader title={t('Configurar fondo', 'Fund settings')} />
       <Card>
-        <Field label="Para qué es" value={settings.fundLabel} onChangeText={(v) => updateSettings({ fundLabel: v })} />
+        <Field label={t('Para qué es', 'What it is for')} placeholder={t('Próximo pedido', 'Next order')} value={settings.fundLabel} onChangeText={(v) => updateSettings({ fundLabel: v })} />
         <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
           <Field
-            label="Meta (USD)"
+            label={t('Meta (USD)', 'Goal (USD)')}
             value={String(settings.fundGoalUsd)}
             onChangeText={(v) => updateSettings({ fundGoalUsd: Number(v) || 0 })}
             keyboardType="decimal-pad"
           />
           <Field
-            label="% del costo a apartar"
+            label={t('% del costo a apartar', '% of cost to set aside')}
             value={String(settings.reservePct)}
             onChangeText={(v) => updateSettings({ reservePct: Math.min(200, Number(v) || 0) })}
             keyboardType="decimal-pad"
-            hint="100% = repones lo vendido"
+            hint={t('100% = repones lo vendido', '100% = you restock what you sold')}
           />
         </View>
-        <Pill icon="lock-closed" text="Kasa no custodia: el fondo vive en tu wallet" tone="brand" />
+        <Pill icon="lock-closed" text={t('Kasa no custodia: el fondo vive en tu wallet', 'Non-custodial: the fund lives in your wallet')} tone="brand" />
       </Card>
     </TabScreen>
   )

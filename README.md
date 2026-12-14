@@ -2,7 +2,7 @@
 
 **The point of sale for importers in economies with weak currencies.** Kasa runs on Android and the Solana Seeker. It covers the whole cycle of an import shop. You cost the shipment from China or Turkey, sell over the counter at the official rate, collect in digital dollars, set aside the money to restock, and pay the supplier in USDC. Kasa never holds your money.
 
-> 🇪🇸 **Resumen:** Kasa es un punto de venta para comerciantes que importan mercancía en países con moneda débil (Venezuela, Nigeria, Argentina, Etiopía…). Calcula el costo real de importación con tasas de CoinGecko, vende al cliente siempre a tasa oficial, cobra en USDC con QR de Solana Pay, aparta automáticamente el dinero para reponer el inventario y paga al proveedor en USDC con protección contra direcciones falsas. Sin custodia: el dinero queda en la wallet del comerciante.
+> **English and Spanish.** The app follows the phone's language (Spanish locales get Spanish, everything else English) and can be switched in *Money → My shop*. The token scanner's explanations come back from the API in the same language.
 
 Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile Apps track**.
 
@@ -10,18 +10,20 @@ Built for the **CoinGecko × Superteam "Long Tail" hackathon — Seeker Mobile A
 |---|---|
 | 📱 APK | [Download `kasa.apk`](https://github.com/jairoamayac/kasa/releases/latest/download/kasa.apk) · [all releases](https://github.com/jairoamayac/kasa/releases) |
 | 🎬 Demo video | _link to be added_ |
-| 🧪 Tests | `npm test`: 28 unit tests on pricing, rates, token risk, address safety, yield planning, cross-chain quotes and the supplier-payment use case |
+| 🧪 Tests | `npm test`: 45 unit tests on pricing, rates, token risk, address safety, yield planning, cross-chain quotes, token-account decoding, MWA sign-in bytes, error messages, i18n and the supplier-payment use case |
 | 🏗️ Architecture | [ARCHITECTURE.md](ARCHITECTURE.md): C4 diagrams, patterns applied, anti-patterns fixed |
 
 ---
 
 ## Screenshots
 
-Real app running on an Android 15 emulator (Pixel 7), 12 Dec 2026: live rates, devnet wallet through Mobile Wallet Adapter, and a mainnet cross-chain quote.
+Real app on an Android 15 emulator (Pixel 7), English UI, 14 Dec 2026: live rates, a Devnet wallet through Mobile Wallet Adapter, a live CoinGecko on-chain token check and a `.skr` name resolved on mainnet. The last image is from 12 Dec, in the Spanish UI: a supplier who receives USDT on Tron.
 
-| Sell (official rate only) | Landed cost & rate gap | Checkout | Pay suppliers cross-chain |
-|---|---|---|---|
-| <img src="docs/screenshots/1-vender.png" width="200"> | <img src="docs/screenshots/2-costear.png" width="200"> | <img src="docs/screenshots/3-cobrar.png" width="200"> | <img src="docs/screenshots/4-pagar.png" width="200"> |
+| Sell (official rate only) | Landed cost & rate gap | Token check before accepting |
+|---|---|---|
+| <img src="docs/screenshots/1-sell.png" width="220"> | <img src="docs/screenshots/2-landed-cost.png" width="220"> | <img src="docs/screenshots/3-token-check.png" width="220"> |
+| **Sale recorded, loss avoided** | **Supplier by `.skr` name** | **Supplier receiving on Tron (Spanish UI)** |
+| <img src="docs/screenshots/4-sale-recorded.png" width="220"> | <img src="docs/screenshots/5-skr-supplier.png" width="220"> | <img src="docs/screenshots/6-tron-supplier-es.png" width="220"> |
 
 ## The problem
 
@@ -48,7 +50,7 @@ The same gap shows up elsewhere. Measured live by Kasa on 11 Dec 2026:
 | **Costear** (Landed cost) | Takes the supplier invoice in CNY / EUR / TRY / AED / INR / HKD / USD, plus freight, duty on CIF, other costs and units. Returns the real unit cost in USD and a price at your target margin. It also shows the margin you keep if paid in USD and if paid in local currency. |
 | **Vender** (POS) | Barcode scanner, cart, and prices shown in USD and in local currency **at the official rate only**. The market rate is never shown to customers. |
 | **Cobrar** (Checkout) | Mixed payment: USDC through a **Solana Pay QR**, on-chain detection with a push notification, cash USD, and local currency. Any other token is first checked by the **token scanner** using CoinGecko liquidity and security data: accept, accept with a discount, or reject. Change can be paid in USDC by scanning the customer's wallet. Shareable receipt with explorer links. |
-| **Reponer** (Restock fund) | Every sale earmarks the cost of goods sold into a "next order" fund. Kasa warns when your USDC balance is below the fund. It also monitors the USDC and USDT peg. **Fondo que rinde:** until the supplier payment date, the fund earns lending yield. Kasa shows a live multi-protocol APY comparison (Jupiter Lend, Kamino and others via DefiLlama, base APY only) and deposits into Jupiter Lend Earn for each stablecoin you hold, choosing the best rate. It keeps a liquid buffer (20% by default), skips vaults with thin withdrawal liquidity, does nothing if the order is due within 3 days, and **withdraws automatically** when you pay the supplier. |
+| **Reponer** (Restock fund) | Every sale earmarks the cost of goods sold into a "next order" fund. Kasa warns when your USDC balance is below the fund. It also monitors the USDC and USDT peg. **Yielding fund:** until the supplier payment date, the fund earns lending yield. Kasa shows a live multi-protocol APY comparison (Jupiter Lend, Kamino and others via DefiLlama, base APY only) and deposits into Jupiter Lend Earn for each stablecoin you hold, choosing the best rate. It keeps a liquid buffer (20% by default), skips vaults with thin withdrawal liquidity, does nothing if the order is due within 3 days, and **withdraws automatically** when you pay the supplier. |
 | **Pagar** (Supplier payments) | Saved supplier wallets with a **network detector** (Solana / Tron / EVM / Bitcoin) and a **look-alike address blocker** that works across networks. A mandatory **$1 test payment** comes before the first order. You sign in the wallet (fingerprint on Seeker's Seed Vault) and get a shareable proof of payment with the invoice number and documents. **Cross-chain payouts:** if the supplier wants USDT on Tron (TRC20), BNB Chain, Polygon or Ethereum, or USDC on Base, you still pay from Solana USDC. Kasa quotes through Relay with `EXACT_OUTPUT`, so the supplier receives **exactly** the invoice amount. You see the fee before signing, and Kasa tracks delivery until the destination transaction lands. |
 | **Mi plata** (My money) | "Loss avoided" panel and daily cash close. **Proteger** swaps received tokens to USDC through Jupiter. **Invertir** moves USDC to SOL, capped at 10% of free USDC. **Exit to local currency** links to P2P.me and MoneyGram. Country presets switch dual-rate or inflation mode automatically when the gap passes 5%. |
 
@@ -92,8 +94,8 @@ Kasa plugs into what a Seeker owner already has instead of asking for new accoun
 | Seeker / Solana Mobile piece | How Kasa uses it | Where |
 |---|---|---|
 | **Seed Vault** via Mobile Wallet Adapter | Every payment, swap, change and yield deposit is signed on-device with fingerprint or PIN. Kasa never sees a key | `lib/solana.ts`, `services/supplier-payment.ts` |
-| **Seeker ID (.skr names)** | Pay a supplier at `proveedor.skr` instead of a 44-character address. Kasa resolves the name, shows the full address to confirm, **re-resolves it right before every payment** and stops if it moved. Mi plata and receipts show the store's own `.skr` name | `app/proveedor.tsx`, `worker/src/routes/skr.ts` (`@solana-mobile/skr-domain`) |
-| **Seeker Genesis Token** | "Tienda verificada en Seeker" badge: the merchant signs a Sign-in-with-Solana message (no funds move), the Kasa API verifies the signature and checks that the same wallet holds an SGT | `components/seeker-card.tsx`, `worker/src/routes/seeker.ts` (`@solana-mobile/skr-genesis-token`, `@solana/wallet-standard-util`) |
+| **Seeker ID (.skr names)** | Pay a supplier at `supplier.skr` instead of a 44-character address. Kasa resolves the name, shows the full address to confirm, **re-resolves it right before every payment** and stops if it moved. The *Mi plata* (My money) tab and receipts show the store's own `.skr` name | `app/proveedor.tsx`, `worker/src/routes/skr.ts` (`@solana-mobile/skr-domain`) |
+| **Seeker Genesis Token** | "Tienda verificada en Seeker" badge: the merchant signs a Sign-in-with-Solana message (no funds move), the Kasa API verifies the signature and checks that the same wallet holds an SGT. Public RPCs block indexed calls from Cloudflare, so the phone sends its Token-2022 accounts as an untrusted hint and the Worker re-reads each one with plain account reads (verified against a real SGT on mainnet) | `components/seeker-card.tsx`, `worker/src/routes/seeker.ts` (`@solana-mobile/skr-genesis-token`, `@solana/wallet-standard-util`) |
 | **Solana Pay** | Customer checkout QR with a unique `reference` for detection | `app/cobrar.tsx` |
 | **dApp Store** | Release process documented; listing not submitted yet | [docs/PUBLISHING.md](docs/PUBLISHING.md) |
 
@@ -112,7 +114,6 @@ Kasa plugs into what a Seeker owner already has instead of asking for new accoun
 - Multi-device sync and an employee role.
 - Real price-update rules per product category.
 - dApp Store listing (process in [docs/PUBLISHING.md](docs/PUBLISHING.md); needs the developer's own keystore and publisher wallet).
-- The Seeker Genesis Token badge is built and its signature checks are tested, but the token lookup needs a keyed mainnet RPC (`SOLANA_RPC_URL_SECRET`). Public RPCs refuse that call from Cloudflare Workers; without the key the badge answers "todavía no está activa".
 
 ## Run it
 
@@ -130,7 +131,7 @@ cd worker
 npm install
 npx wrangler secret put COINGECKO_API_KEY      # your Demo or Analyst key
 openssl rand -hex 32 | npx wrangler secret put SIWS_SECRET   # signs Seeker badge challenges
-npx wrangler secret put SOLANA_RPC_URL_SECRET  # optional keyed mainnet RPC (needed for the SGT check)
+npx wrangler secret put SOLANA_RPC_URL_SECRET  # optional keyed mainnet RPC (goes first in the failover list)
 npm run deploy                                  # → https://kasa-api.<you>.workers.dev
 ```
 
@@ -168,6 +169,15 @@ worker/           Cloudflare Worker (Kasa API): router + routes/market, skr, see
 - **Liquidity-matched investing.** Yield is tied to the date of the next supplier payment, with a liquid buffer and an automatic withdrawal. Your restock money works but is never locked when the order is due.
 
 The full proposal and validation plan (hypotheses H1–H6 and the interview script) is not in this repo. Validation interviews are planned; **no user results are claimed yet**.
+
+## En español
+
+Kasa es un punto de venta para importadores en economías con moneda débil (empezando por Venezuela), en Android y el Solana Seeker. Costeas el embarque desde China o Turquía con el costo puesto en destino, vendes en mostrador a la tasa oficial, cobras en dólares digitales (USDC, efectivo o bolívares), apartas automáticamente el dinero para reponer y le pagas al proveedor en USDC, también a otra red vía Relay (solo rutas de una transacción). Kasa nunca custodia tu dinero: todo se firma en tu wallet con Mobile Wallet Adapter.
+
+- **Idioma:** la app sigue el idioma del teléfono y se cambia en *Mi plata → Mi negocio*. El escáner de tokens responde en el mismo idioma.
+- **Precios:** CoinGecko (tasas, liquidez on-chain y riesgo de tokens) a través de un Worker de Cloudflare; la clave nunca va en el APK.
+- **Seeker:** nombres `.skr` para proveedores e identidad verificada con Sign-In With Solana + Seeker Genesis Token.
+- **Estado:** funciona en Devnet con fondos de prueba. Las entrevistas de validación están planificadas; no se reportan resultados de usuarios.
 
 ## License
 

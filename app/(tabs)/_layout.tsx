@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router'
 import { FloatingTabBar } from '@/components/tab-bar'
 import { colors } from '@/constants/app-styles'
+import { t } from '@/shared/i18n'
 
 export default function TabsLayout() {
   return (
@@ -8,11 +9,11 @@ export default function TabsLayout() {
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.paper } }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Vender' }} />
-      <Tabs.Screen name="costear" options={{ title: 'Costear' }} />
-      <Tabs.Screen name="fondo" options={{ title: 'Reponer' }} />
-      <Tabs.Screen name="proveedores" options={{ title: 'Pagar' }} />
-      <Tabs.Screen name="plata" options={{ title: 'Mi plata' }} />
+      <Tabs.Screen name="index" options={{ title: t('Vender', 'Sell') }} />
+      <Tabs.Screen name="costear" options={{ title: t('Costear', 'Cost') }} />
+      <Tabs.Screen name="fondo" options={{ title: t('Reponer', 'Restock') }} />
+      <Tabs.Screen name="proveedores" options={{ title: t('Pagar', 'Pay') }} />
+      <Tabs.Screen name="plata" options={{ title: t('Mi plata', 'Money') }} />
     </Tabs>
   )
 }

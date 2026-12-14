@@ -9,6 +9,7 @@ import { scan } from '@/lib/scan'
 import { SUPPLIER_CURRENCIES } from '@/shared/countries'
 import { landedUnitCostUsd, marginToday, round2, suggestedPriceUsd } from '@/shared/pricing'
 import { Body, Btn, Card, CoinGeckoAttribution, Eyebrow, Field, GlassTile, Hero, Notice, Num, Pill, Screen, SectionHeader, Segmented, Stat } from '@/components/ui'
+import { t } from '@/shared/i18n'
 
 export default function ProductScreen() {
   const params = useLocalSearchParams<{ id?: string; barcode?: string }>()
@@ -27,7 +28,7 @@ export default function ProductScreen() {
   const [margin, setMargin] = useState(existing ? String(existing.marginPct) : '35')
   const [manualPrice, setManualPrice] = useState('')
 
-  const fx = rates?.fx ?? {}
+  const fx = useMemo(() => rates?.fx ?? {}, [rates?.fx])
   const unitCost = useMemo(
     () =>
       landedUnitCostUsd(
@@ -41,7 +42,7 @@ export default function ProductScreen() {
   const m = unitCost && price ? marginToday(price, unitCost, rates?.official?.rate ?? null, rates?.market?.rate ?? null) : null
 
   function save() {
-    if (!name.trim() || !unitCost || !price) throw new Error('Completa nombre, factura y unidades')
+    if (!name.trim() || !unitCost || !price) throw new Error(t('Completa nombre, factura y unidades', 'Fill in name, invoice and units'))
     upsertProduct({
       id: existing?.id,
       name: name.trim(),
@@ -63,84 +64,100 @@ export default function ProductScreen() {
   return (
     <Screen>
       <Hero art="calendar" artSize={92}>
-        <Eyebrow>Precio sugerido</Eyebrow>
+        <Eyebrow>{t('Precio sugerido', 'Suggested price')}</Eyebrow>
         <Num size={54}>{usd(price)}</Num>
         <Body muted>
-          {price && official ? `${local(price * official, country.currency)} al cliente a tasa oficial` : 'Completa la factura y las unidades'}
+          {price && official
+            ? t('{amount} al cliente a tasa oficial', '{amount} to the customer at the official rate', { amount: local(price * official, country.currency) })
+            : t('Completa la factura y las unidades', 'Fill in the invoice and units')}
         </Body>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <GlassTile>
-            <Stat label="Costo por unidad" value={usd(unitCost)} size={18} />
+            <Stat label={t('Costo por unidad', 'Cost per unit')} value={usd(unitCost)} size={18} />
           </GlassTile>
           <GlassTile>
-            <Stat label="Margen" value={m ? pct(m.marginIfUsd) : '—'} sub={m && rates?.mode === 'dual' ? `en ${country.currency}: ${pct(m.marginIfLocal)}` : undefined} size={18} />
+            <Stat
+              label={t('Margen', 'Margin')}
+              value={m ? pct(m.marginIfUsd) : '—'}
+              sub={m && rates?.mode === 'dual' ? t('en {cur}: {m}', 'in {cur}: {m}', { cur: country.currency, m: pct(m.marginIfLocal) }) : undefined} size={18} />
           </GlassTile>
         </View>
         {m && rates?.mode === 'dual' && m.marginIfLocal < m.marginIfUsd ? (
-          <Pill icon="trending-down" tone={m.marginIfLocal < 0 ? 'danger' : 'warn'} text={`Cobrando en ${country.currency} el margen cae a ${pct(m.marginIfLocal)}`} />
+          <Pill icon="trending-down" tone={m.marginIfLocal < 0 ? 'danger' : 'warn'} text={t('Cobrando en {cur} el margen cae a {m}', 'Paid in {cur}, margin falls to {m}', { cur: country.currency, m: pct(m.marginIfLocal) })} />
         ) : null}
       </Hero>
 
-      <SectionHeader title="Producto" />
+      <SectionHeader title={t('Producto', 'Product')} />
       <Card>
-        <Field label="Nombre" value={name} onChangeText={setName} placeholder="Ej. Bomba de agua 1HP" />
+        <Field label={t('Nombre', 'Name')} value={name} onChangeText={setName} placeholder={t('Ej. Bomba de agua 1HP', 'e.g. 1HP water pump')} />
         <View style={[appStyles.row, { alignItems: 'flex-end' }]}>
-          <Field label="Código de barras" value={barcode} onChangeText={setBarcode} />
-          <Btn title="Escanear" tone="ink" icon="barcode-outline" onPress={async () => { const c = await scan('product'); if (c) setBarcode(c) }} />
+          <Field label={t('Código de barras', 'Barcode')} value={barcode} onChangeText={setBarcode} />
+          <Btn title={t('Escanear', 'Scan')} tone="ink" icon="barcode-outline" onPress={async () => { const c = await scan('product'); if (c) setBarcode(c) }} />
         </View>
       </Card>
 
-      <SectionHeader title="Factura del proveedor" />
+      <SectionHeader title={t('Factura del proveedor', 'Supplier invoice')} />
       <Card>
-        <Text style={appStyles.label}>Moneda de la factura (lote completo)</Text>
+        <Text style={appStyles.label}>{t('Moneda de la factura (lote completo)', 'Invoice currency (whole lot)')}</Text>
         <Segmented
           value={fobCurrency}
           onChange={setFobCurrency}
           options={SUPPLIER_CURRENCIES.map((c) => ({ value: c, label: c.toUpperCase() }))}
         />
         <Field
-          label={`Monto FOB en ${fobCurrency.toUpperCase()}`}
+          label={t('Monto FOB en {cur}', 'FOB amount in {cur}', { cur: fobCurrency.toUpperCase() })}
           value={fob}
           onChangeText={setFob}
           keyboardType="decimal-pad"
           hint={fobCurrency !== 'usd' && fx[fobCurrency] ? `1 USD = ${fx[fobCurrency].toFixed(3)} ${fobCurrency.toUpperCase()} · ${usd(num(fob) / fx[fobCurrency])}` : undefined}
         />
         <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
-          <Field label="Flete + seguro (USD)" value={freight} onChangeText={setFreight} keyboardType="decimal-pad" />
-          <Field label="Arancel %" value={duty} onChangeText={setDuty} keyboardType="decimal-pad" />
+          <Field label={t('Flete + seguro (USD)', 'Freight + insurance (USD)')} value={freight} onChangeText={setFreight} keyboardType="decimal-pad" />
+          <Field label={t('Arancel %', 'Duty %')} value={duty} onChangeText={setDuty} keyboardType="decimal-pad" />
         </View>
         <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
-          <Field label="Otros gastos (USD)" value={other} onChangeText={setOther} keyboardType="decimal-pad" hint="Agente, transporte, tasas" />
-          <Field label="Unidades" value={units} onChangeText={setUnits} keyboardType="number-pad" />
+          <Field
+            label={t('Otros gastos (USD)', 'Other costs (USD)')}
+            value={other}
+            onChangeText={setOther}
+            keyboardType="decimal-pad"
+            hint={t('Agente, transporte, tasas', 'Broker, haulage, fees')}
+          />
+          <Field label={t('Unidades', 'Units')} value={units} onChangeText={setUnits} keyboardType="number-pad" />
         </View>
-        <Text style={appStyles.muted}>Documentos usuales en {country.name}: {country.importDocs.join(', ')}</Text>
+        <Text style={appStyles.muted}>
+          {t('Documentos usuales en {c}: {d}', 'Usual documents in {c}: {d}', { c: country.name, d: country.importDocs.join(', ') })}
+        </Text>
         <CoinGeckoAttribution />
       </Card>
 
-      <SectionHeader title="Precio de venta" />
+      <SectionHeader title={t('Precio de venta', 'Selling price')} />
       <Card>
         <View style={[appStyles.row, { alignItems: 'flex-start' }]}>
-          <Field label="Margen objetivo %" value={margin} onChangeText={setMargin} keyboardType="decimal-pad" />
-          <Field label="Precio manual (USD)" value={manualPrice} onChangeText={setManualPrice} keyboardType="decimal-pad" placeholder={suggested ? suggested.toFixed(2) : ''} />
+          <Field label={t('Margen objetivo %', 'Target margin %')} value={margin} onChangeText={setMargin} keyboardType="decimal-pad" />
+          <Field label={t('Precio manual (USD)', 'Manual price (USD)')} value={manualPrice} onChangeText={setManualPrice} keyboardType="decimal-pad" placeholder={suggested ? suggested.toFixed(2) : ''} />
         </View>
         {m && rates?.mode === 'dual' ? (
           <Notice tone={m.marginIfLocal < 0 ? 'danger' : 'warn'}>
-            Margen si te pagan en USD/USDC: {pct(m.marginIfUsd)}. Si te pagan en {country.currency} a tasa oficial y repones a tasa de mercado:{' '}
-            {pct(m.marginIfLocal)}.
+            {t(
+              'Margen si te pagan en USD/USDC: {usd}. Si te pagan en {cur} a tasa oficial y repones a tasa de mercado: {loc}.',
+              'Margin if paid in USD/USDC: {usd}. If paid in {cur} at the official rate and you restock at the market rate: {loc}.',
+              { usd: pct(m.marginIfUsd), cur: country.currency, loc: pct(m.marginIfLocal) },
+            )}
           </Notice>
         ) : null}
       </Card>
 
-      <Btn title="Guardar producto" tone="primary" arrow onPress={save} />
+      <Btn title={t('Guardar producto', 'Save product')} tone="primary" arrow onPress={save} />
       {existing ? (
         <Btn
-          title="Eliminar producto"
+          title={t('Eliminar producto', 'Delete product')}
           tone="danger"
           icon="trash-outline"
           onPress={() =>
-            Alert.alert('Eliminar producto', existing.name, [
-              { text: 'Cancelar', style: 'cancel' },
-              { text: 'Eliminar', style: 'destructive', onPress: () => { deleteProduct(existing.id); router.back() } },
+            Alert.alert(t('Eliminar producto', 'Delete product'), existing.name, [
+              { text: t('Cancelar', 'Cancel'), style: 'cancel' },
+              { text: t('Eliminar', 'Delete'), style: 'destructive', onPress: () => { deleteProduct(existing.id); router.back() } },
             ])
           }
         />

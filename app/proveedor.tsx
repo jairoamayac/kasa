@@ -6,9 +6,10 @@ import { appStyles, colors } from '@/constants/app-styles'
 import { useKasa } from '@/lib/store'
 import { scan } from '@/lib/scan'
 import { isSkrName, resolveSkr } from '@/lib/api'
-import { checkDestination, detectNetwork, extractAddress, NETWORK_LABEL, shortAddress } from '@/shared/address'
+import { checkDestination, detectNetwork, extractAddress, networkLabel, shortAddress } from '@/shared/address'
 import { getRoute, routesFor } from '@/shared/crosschain'
 import { Art, Btn, Card, Field, Notice, Pill, Screen, Segmented } from '@/components/ui'
+import { t } from '@/shared/i18n'
 
 export default function SupplierFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>()
@@ -43,11 +44,11 @@ export default function SupplierFormScreen() {
   const blocked = warnings.some((w) => w.level === 'block')
 
   async function save() {
-    if (!name.trim() || !clean) throw new Error('Completa nombre y wallet')
-    if (blocked) throw new Error('Corrige la dirección antes de guardar')
+    if (!name.trim() || !clean) throw new Error(t('Completa nombre y wallet', 'Fill in name and wallet'))
+    if (blocked) throw new Error(t('Corrige la dirección antes de guardar', 'Fix the address before saving'))
     if (skr) {
       const fresh = await resolveSkr(skr)
-      if (fresh !== clean) throw new Error(`${skr} cambió de dueño mientras guardabas. Revísalo de nuevo.`)
+      if (fresh !== clean) throw new Error(t('{skr} cambió de dueño mientras guardabas. Revísalo de nuevo.', '{skr} changed owner while you were saving. Check it again.', { skr }))
     }
     const sameDest = existing?.address === clean && existing?.payoutRoute === effectiveRoute
     const s = upsertSupplier({
@@ -65,23 +66,23 @@ export default function SupplierFormScreen() {
   return (
     <Screen>
       <Card>
-        <Field label="Nombre del proveedor" value={name} onChangeText={setName} placeholder="Ej. Guangzhou Pumps Co." />
-        <Field label="País" value={country} onChangeText={setCountry} />
+        <Field label={t('Nombre del proveedor', 'Supplier name')} value={name} onChangeText={setName} placeholder={t('Ej. Guangzhou Pumps Co.', 'e.g. Guangzhou Pumps Co.')} />
+        <Field label={t('País', 'Country')} value={country} onChangeText={setCountry} />
       </Card>
       <Card>
         <Field
-          label="Wallet del proveedor"
+          label={t('Wallet del proveedor', 'Supplier wallet')}
           value={address}
           onChangeText={setAddress}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="tienda.skr, Solana, Tron (T…) o EVM (0x…)"
+          placeholder={t('tienda.skr, Solana, Tron (T…) o EVM (0x…)', 'shop.skr, Solana, Tron (T…) or EVM (0x…)')}
           style={{ fontFamily: 'monospace', fontSize: 14 }}
         />
-        <Btn title="Escanear QR de la wallet" tone="ghost" icon="scan-outline" onPress={async () => { const v = await scan('wallet'); if (v) setAddress(v) }} />
+        <Btn title={t('Escanear QR de la wallet', 'Scan wallet QR')} tone="ghost" icon="scan-outline" onPress={async () => { const v = await scan('wallet'); if (v) setAddress(v) }} />
         {skr ? (
           skrLookup.isLoading ? (
-            <Pill icon="search" text={`Buscando ${skr} en Solana…`} tone="ink" />
+            <Pill icon="search" text={t('Buscando {skr} en Solana…', 'Looking up {skr} on Solana…', { skr })} tone="ink" />
           ) : skrLookup.data ? (
             <View style={{ gap: 6, backgroundColor: colors.mintSoft, borderRadius: 18, padding: 14 }}>
               <Pill icon="at" text={`Seeker ID ${skr}`} tone="success" />
@@ -89,27 +90,33 @@ export default function SupplierFormScreen() {
                 {skrLookup.data}
               </Text>
               <Text style={appStyles.muted}>
-                Revisa con tu proveedor que la wallet termine en …{shortAddress(skrLookup.data, 4).split('…')[1]}. Kasa vuelve a consultar el nombre antes de
-                cada pago.
+                {t(
+                  'Revisa con tu proveedor que la wallet termine en …{end}. Kasa vuelve a consultar el nombre antes de cada pago.',
+                  'Check with your supplier that the wallet ends in …{end}. Kasa looks the name up again before every payment.',
+                  { end: shortAddress(skrLookup.data, 4).split('…')[1] },
+                )}
               </Text>
             </View>
           ) : (
-            <Notice tone="danger">{skrLookup.error ? (skrLookup.error as Error).message : `${skr} no está registrado.`}</Notice>
+            <Notice tone="danger">{skrLookup.error ? (skrLookup.error as Error).message : t('{skr} no está registrado.', '{skr} is not registered.', { skr })}</Notice>
           )
         ) : null}
         {net ? (
-          <Pill icon="git-network-outline" text={`Red detectada: ${NETWORK_LABEL[net]}`} tone={net === 'solana' || routes.length ? 'success' : 'danger'} />
+          <Pill icon="git-network-outline" text={t('Red detectada: {net}', 'Network detected: {net}', { net: networkLabel(net) })} tone={net === 'solana' || routes.length ? 'success' : 'danger'} />
         ) : null}
         {routes.length > 1 ? (
           <>
-            <Text style={appStyles.label}>¿En qué red y moneda quiere cobrar?</Text>
+            <Text style={appStyles.label}>{t('¿En qué red y moneda quiere cobrar?', 'Which network and currency do they want?')}</Text>
             <Segmented value={effectiveRoute ?? routes[0].id} onChange={setRouteId} options={routes.map((r) => ({ value: r.id, label: r.label }))} />
           </>
         ) : null}
         {effectiveRoute ? (
-          <Notice tone="brand" title="Pago cross-chain">
-            Tú pagas con USDC en Solana y el proveedor recibe exactamente el monto de la factura en {getRoute(effectiveRoute)?.label}. Kasa te
-            muestra la comisión antes de firmar.
+          <Notice tone="brand" title={t('Pago cross-chain', 'Cross-chain payment')}>
+            {t(
+              'Tú pagas con USDC en Solana y el proveedor recibe exactamente el monto de la factura en {route}. Kasa te muestra la comisión antes de firmar.',
+              'You pay in USDC on Solana and the supplier receives exactly the invoice amount in {route}. Kasa shows you the fee before you sign.',
+              { route: getRoute(effectiveRoute)?.label ?? '' },
+            )}
           </Notice>
         ) : null}
         {warnings.map((w, i) => (
@@ -121,10 +128,13 @@ export default function SupplierFormScreen() {
       <View style={[appStyles.row, { backgroundColor: colors.butter, borderRadius: 20, padding: 14 }]}>
         <Art name="lock" size={40} />
         <Text style={[appStyles.muted, { flex: 1, color: colors.warn }]}>
-          Pide la dirección por un canal y confírmala por otro (llamada o video). Después haces un pago de prueba de $1.
+          {t(
+            'Pide la dirección por un canal y confírmala por otro (llamada o video). Después haces un pago de prueba de $1.',
+            'Get the address through one channel and confirm it through another (phone or video call). Then send a $1 test payment.',
+          )}
         </Text>
       </View>
-      <Btn title="Guardar y continuar" tone="primary" arrow disabled={!name.trim() || !clean || blocked} onPress={save} />
+      <Btn title={t('Guardar y continuar', 'Save and continue')} tone="primary" arrow disabled={!name.trim() || !clean || blocked} onPress={save} />
     </Screen>
   )
 }

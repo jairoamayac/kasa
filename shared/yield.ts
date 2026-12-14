@@ -1,3 +1,4 @@
+import { t } from './i18n'
 /**
  * "Fondo que rinde": the earmarked restock fund earns lending yield until the supplier is paid.
  * Not a generic yield app: the plan is constrained by *when* the merchant needs the money back.
@@ -159,7 +160,7 @@ export function planFundYield(input: YieldPlanInput): YieldPlan {
   const moves: YieldMove[] = []
 
   if (input.daysToOrder < 3) {
-    warnings.push('El pedido se paga en menos de 3 días: no vale la pena mover el fondo.')
+    warnings.push(t('El pedido se paga en menos de 3 días: no vale la pena mover el fondo.', 'The order is due in under 3 days: not worth moving the fund.'))
     remaining = 0
   }
 
@@ -175,7 +176,7 @@ export function planFundYield(input: YieldPlanInput): YieldPlan {
     if (amount <= 0.01) continue
     const position = (input.depositedByMint[v.assetMint] ?? 0) + amount
     if (v.withdrawableUi !== null && v.withdrawableUi < position * multiple) {
-      warnings.push(`${v.protocol} ${v.symbol}: poca liquidez de retiro ahora mismo; se omite.`)
+      warnings.push(t('{p} {s}: poca liquidez de retiro ahora mismo; se omite.', '{p} {s}: thin withdrawal liquidity right now; skipped.', { p: v.protocol, s: v.symbol }))
       continue
     }
     moves.push({
@@ -186,7 +187,7 @@ export function planFundYield(input: YieldPlanInput): YieldPlan {
     remaining -= amount
   }
   if (remaining > 0.01 && input.daysToOrder >= 3 && candidates.length === 0) {
-    warnings.push('No tienes USDC/USDT en la wallet para poner a rendir.')
+    warnings.push(t('No tienes USDC/USDT en la wallet para poner a rendir.', 'You have no USDC/USDT in the wallet to put to work.'))
   }
   const expected = moves.reduce((s, m) => s + m.expectedEarnUsd, 0)
   return {

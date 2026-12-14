@@ -21,6 +21,7 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appStyles, colors, F, R } from '@/constants/app-styles'
 import { formatError } from '@/utils/format-error'
+import { t as tr } from '@/shared/i18n'
 
 export type IconName = keyof typeof Ionicons.glyphMap
 
@@ -445,7 +446,7 @@ export function CoinGeckoAttribution() {
       onPress={() => Linking.openURL('https://www.coingecko.com/en/api')}
       style={{ fontFamily: F.sb, fontSize: 12, color: dark ? colors.onDarkMuted : colors.ink2, textDecorationLine: 'underline' }}
     >
-      Datos de precios por CoinGecko ↗
+      {tr('Datos de precios por CoinGecko', 'Price data by CoinGecko')} ↗
     </Text>
   )
 }

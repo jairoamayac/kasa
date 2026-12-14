@@ -7,11 +7,11 @@
  * the same fact; nothing to claim twice. A reward flow would need single-use nonces in a
  * Durable Object instead.
  */
-import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
-import { address, getBase58Encoder } from '@solana/kit'
+import { getBase58Encoder } from '@solana/kit'
 import { verifySignIn } from '@solana/wallet-standard-util'
 import { BASE58_RE, Env, Handler, HttpError, json, readJson } from '../http'
-import { mainnetRpc } from './skr'
+import { mainnetRpc } from '../rpc'
+import { findSgtIndexed, findSgtWithHints, MAX_HINTS, SgtResult } from '../sgt'
 
 const DOMAIN = 'kasa-api.jairoamayac.workers.dev'
 const TTL_MS = 5 * 60_000
@@ -38,7 +38,8 @@ async function hmacKey(env: Env) {
 /** POST /seeker/challenge -> { payload, token }. The client signs `payload` (plus its address). */
 export const challenge: Handler = async (_req, env) => {
   const now = new Date()
-  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)))
+  // SIWS (EIP-4361) requires an alphanumeric nonce of 8+ chars; wallets reject '-' and '_'.
+  const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
   const payload: Challenge = {
     chainId: 'solana:mainnet', // SGTs exist only on mainnet
     domain: DOMAIN,
@@ -54,7 +55,11 @@ export const challenge: Handler = async (_req, env) => {
   return json({ payload, token: `${b64url(body)}.${b64url(sig)}` }, 200, env, 0)
 }
 
-/** POST /seeker/verify { address, token, signature[64], signedMessage[] } -> { verified, devices } */
+/**
+ * POST /seeker/verify { address, token, signature[64], signedMessage[], tokenAccounts?[] }
+ *   -> { verified, devices, mints, method }
+ * `tokenAccounts` is an untrusted hint: the wallet's Token-2022 accounts, as the phone sees them.
+ */
 export const verify: Handler = async (req, env) => {
   const body = await readJson(req)
   const addr = String(body.address ?? '')
@@ -63,6 +68,8 @@ export const verify: Handler = async (req, env) => {
   if (!BASE58_RE.test(addr)) throw new HttpError(400, 'invalid address')
   if (!Array.isArray(signature) || signature.length !== 64) throw new HttpError(400, 'malformed signature')
   if (!Array.isArray(signedMessage) || signedMessage.length > 2048) throw new HttpError(400, 'malformed signed message')
+  const hints = Array.isArray(body.tokenAccounts) ? (body.tokenAccounts as unknown[]).map(String) : []
+  if (hints.length > MAX_HINTS || hints.some((h) => !BASE58_RE.test(h))) throw new HttpError(400, 'malformed tokenAccounts')
 
   // 1. The challenge must be one this Worker issued, unexpired.
   const [p, s] = token.split('.')
@@ -87,13 +94,12 @@ export const verify: Handler = async (req, env) => {
   if (!signed) throw new HttpError(401, 'invalid signature')
 
   // 3. Check the SGT against the address the signature was just verified for.
-  if (!env.SOLANA_RPC_URL_SECRET) throw new HttpError(503, 'seeker check needs a keyed mainnet RPC (SOLANA_RPC_URL_SECRET)')
-  let devices: number
+  let sgt: SgtResult
   try {
-    devices = (await getSeekerGenesisTokens(mainnetRpc(env), address(addr))).length
+    sgt = env.SOLANA_RPC_URL_SECRET ? await findSgtIndexed(mainnetRpc(env), addr) : await findSgtWithHints(mainnetRpc(env), addr, hints)
   } catch (e) {
     console.error('sgt check failed', e instanceof Error ? e.message : e)
     throw new HttpError(503, 'rpc unavailable')
   }
-  return json({ address: addr, verified: devices > 0, devices, checkedAt: new Date().toISOString() }, 200, env, 0)
+  return json({ address: addr, verified: sgt.devices > 0, devices: sgt.devices, mints: sgt.mints, method: sgt.method, checkedAt: new Date().toISOString() }, 200, env, 0)
 }

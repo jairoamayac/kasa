@@ -7,12 +7,10 @@
  * because anyone can push a non-primary .skr name onto any wallet.
  */
 import { getPrimarySkrDomain, normalizeSkrName, resolveSkrDomain } from '@solana-mobile/skr-domain'
-import { address, createSolanaRpc } from '@solana/kit'
+import { address } from '@solana/kit'
 import { BASE58_RE, cached, Env, Handler, HttpError, json } from '../http'
 
-export function mainnetRpc(env: Env) {
-  return createSolanaRpc(env.SOLANA_RPC_URL_SECRET ?? env.SOLANA_MAINNET_RPC_URL ?? 'https://solana-rpc.publicnode.com')
-}
+import { mainnetRpc } from '../rpc'
 
 /** Negative cache only: a resolved address is never cached (names are transferable). */
 const misses = new Map<string, number>()

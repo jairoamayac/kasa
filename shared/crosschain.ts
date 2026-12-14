@@ -4,6 +4,7 @@
  * Routing via Relay (https://docs.relay.link), EXACT_OUTPUT so the supplier never gets short-paid.
  */
 import type { AddressNetwork } from './address'
+import { t } from './i18n'
 
 export const RELAY_SOLANA_CHAIN_ID = 792703809
 
@@ -37,7 +38,7 @@ export function getRoute(id?: string): PayoutRoute | undefined {
 /** Decimal string/number → integer base-unit string, without float error (handles 18 decimals). */
 export function toBaseUnits(amount: number | string, decimals: number): string {
   const s = typeof amount === 'number' ? amount.toFixed(Math.min(decimals, 12)) : amount.trim()
-  if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(`Monto inválido: ${s}`)
+  if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(t('Monto inválido: {s}', 'Invalid amount: {s}', { s }))
   const [int, frac = ''] = s.split('.')
   const padded = (frac + '0'.repeat(decimals)).slice(0, decimals)
   const joined = (int + padded).replace(/^0+(?=\d)/, '')
@@ -89,15 +90,15 @@ interface RelayQuoteJson {
 /** Extracts the single Solana transaction step of a Relay quote. Throws with Relay's message on errors. */
 export function parseRelayQuote(json: unknown): ParsedRelayQuote {
   const q = json as RelayQuoteJson
-  if (!q?.steps?.length) throw new Error(q?.message ?? 'Relay no devolvió una ruta')
+  if (!q?.steps?.length) throw new Error(q?.message ?? t('Relay no devolvió una ruta', 'Relay returned no route'))
   const txSteps = q.steps.filter((s) => s.kind === 'transaction')
   if (txSteps.length !== 1 || (txSteps[0].items?.length ?? 0) !== 1) {
-    throw new Error('Ruta con varios pasos: no soportada en Kasa todavía')
+    throw new Error(t('Ruta con varios pasos: no soportada en Kasa todavía', 'Multi-step route: not supported in Kasa yet'))
   }
   const step = txSteps[0]
   const item = step.items![0]
   const instructions = item.data?.instructions ?? []
-  if (!instructions.length) throw new Error('La ruta no trae instrucciones de Solana')
+  if (!instructions.length) throw new Error(t('La ruta no trae instrucciones de Solana', 'The route has no Solana instructions'))
   const feesUsd = ['gas', 'relayer', 'app'].reduce((s, k) => s + n(q.fees?.[k]?.amountUsd), 0)
   return {
     requestId: step.requestId ?? null,
@@ -113,7 +114,7 @@ export function parseRelayQuote(json: unknown): ParsedRelayQuote {
 
 export function hexToBytes(hex: string): Uint8Array {
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex
-  if (clean.length % 2 !== 0 || /[^0-9a-fA-F]/.test(clean)) throw new Error('hex inválido')
+  if (clean.length % 2 !== 0 || /[^0-9a-fA-F]/.test(clean)) throw new Error(t('hex inválido', 'invalid hex'))
   const out = new Uint8Array(clean.length / 2)
   for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16)
   return out

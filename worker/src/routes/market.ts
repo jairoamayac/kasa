@@ -1,6 +1,7 @@
 /** Market data routes: CoinGecko-backed rates, token risk checks, prices and stablecoin yields. */
 import { buildRatesSnapshot } from '../../../shared/rates'
 import { evaluateToken, fetchOnchainPrices, fetchTokenFacts } from '../../../shared/token-check'
+import { parseLang } from '../../../shared/i18n'
 import { parseJupiterEarnTokens, parseLlamaPools } from '../../../shared/yield'
 import { BASE58_RE, cached, Env, fetchJson, Handler, HttpError, json } from '../http'
 
@@ -29,7 +30,7 @@ export const tokenCheck: Handler = async (_req, env, url) => {
   if (!BASE58_RE.test(mint)) throw new HttpError(400, 'invalid mint')
   const amount = Math.max(0, Number(url.searchParams.get('amount') ?? 0) || 0)
   const facts = await cached(`token:${mint}`, 60_000, () => fetchTokenFacts(mint, coingecko(env)))
-  return json(evaluateToken(facts, amount), 200, env)
+  return json(evaluateToken(facts, amount, parseLang(url.searchParams.get('lang'))), 200, env)
 }
 
 export const prices: Handler = async (_req, env, url) => {

@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { testPaymentDelivered } from '@/services/supplier-payment'
 import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { PaymentMethod } from '@/shared/pricing'
 import { uid } from '@/lib/format'
+import { langFromLocale, setLang, t, type Lang } from '@/shared/i18n'
 
 export interface Product {
   id: string
@@ -95,6 +97,8 @@ export interface Settings {
   liquidBufferPct: number
   /** Seeker Genesis Token check (server-verified via Sign-in-with-Solana). */
   seeker?: { address: string; verifiedAt: number; devices: number }
+  /** Interface language. Undefined = follow the phone (Spanish locales → es, otherwise en). */
+  lang?: Lang
 }
 
 export interface KasaState {
@@ -110,10 +114,10 @@ export interface KasaState {
 const DEFAULT_STATE: KasaState = {
   settings: {
     country: 'VE',
-    storeName: 'Mi negocio',
+    storeName: '',
     reservePct: 100,
     fundGoalUsd: 5000,
-    fundLabel: 'Próximo pedido',
+    fundLabel: '',
     daysToOrder: 30,
     liquidBufferPct: 20,
   },
@@ -128,6 +132,8 @@ const KEY = 'kasa:v1'
 
 interface KasaApi extends KasaState {
   loaded: boolean
+  /** Effective interface language. */
+  lang: Lang
   cart: SaleItem[]
   updateSettings(p: Partial<Settings>): void
   upsertProduct(p: Omit<Product, 'id'> & { id?: string }): Product
@@ -146,6 +152,14 @@ interface KasaApi extends KasaState {
 }
 
 const Ctx = createContext<KasaApi | null>(null)
+
+function deviceLocale(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale
+  } catch {
+    return undefined
+  }
+}
 
 export function KasaProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<KasaState>(DEFAULT_STATE)
@@ -173,12 +187,17 @@ export function KasaProvider({ children }: PropsWithChildren) {
     if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {})
   }, [state, loaded])
 
+  // The language is applied during render so every screen below reads the right one.
+  const lang: Lang = state.settings.lang ?? langFromLocale(deviceLocale())
+  setLang(lang)
+
   const update = useCallback((fn: (s: KasaState) => KasaState) => setState((s) => fn(s)), [])
 
   const api = useMemo<KasaApi>(
     () => ({
       ...state,
       loaded,
+      lang,
       cart,
       updateSettings: (p) => update((s) => ({ ...s, settings: { ...s.settings, ...p } })),
       upsertProduct: (p) => {
@@ -237,24 +256,30 @@ export function KasaProvider({ children }: PropsWithChildren) {
           ...st,
           supplierPayments: [{ ...p, id, ts: Date.now() }, ...st.supplierPayments],
           suppliers: st.suppliers.map((x) =>
-            x.id === p.supplierId ? { ...x, lastPaidAt: Date.now(), verified: x.verified || p.kind === 'test' } : x,
+            x.id === p.supplierId ? { ...x, lastPaidAt: Date.now(), verified: x.verified || testPaymentDelivered(p) } : x,
           ),
           fundUsd: p.kind === 'order' ? Math.max(0, st.fundUsd - p.amountUsd) : st.fundUsd,
         }))
         return id
       },
       updateSupplierPayment: (id, p) =>
-        update((st) => ({
-          ...st,
-          supplierPayments: st.supplierPayments.map((x) => (x.id === id ? { ...x, ...p } : x)),
-        })),
+        update((st) => {
+          const payments = st.supplierPayments.map((x) => (x.id === id ? { ...x, ...p } : x))
+          const paid = payments.find((x) => x.id === id)
+          return {
+            ...st,
+            supplierPayments: payments,
+            // A cross-chain test payment verifies the supplier only once Relay reports delivery.
+            suppliers: paid && testPaymentDelivered(paid) ? st.suppliers.map((x) => (x.id === paid.supplierId ? { ...x, verified: true } : x)) : st.suppliers,
+          }
+        }),
       adjustFund: (delta) => update((st) => ({ ...st, fundUsd: Math.max(0, st.fundUsd + delta) })),
       resetAll: () => {
         setCart([])
         setState(DEFAULT_STATE)
       },
     }),
-    [state, loaded, cart, update],
+    [state, loaded, lang, cart, update],
   )
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
@@ -264,4 +289,13 @@ export function useKasa(): KasaApi {
   const v = useContext(Ctx)
   if (!v) throw new Error('useKasa must be used inside KasaProvider')
   return v
+}
+
+/** Display names with a translated fallback when the owner has not set one. */
+export function storeLabel(s: Settings): string {
+  return s.storeName.trim() || t('Mi negocio', 'My shop')
+}
+
+export function fundLabel(s: Settings): string {
+  return s.fundLabel.trim() || t('Próximo pedido', 'Next order')
 }

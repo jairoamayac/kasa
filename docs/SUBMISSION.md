@@ -34,7 +34,7 @@ Kasa is a native Android app (Expo / React Native) that uses **Mobile Wallet Ada
 - Checkout: Solana Pay transfer-request QR with a unique `reference`, detected on-chain and verified against parsed token balances; USDC change sent back with `transferChecked`.
 - Supplier payments: SPL USDC with a memo (invoice number), a mandatory $1 test payment and a look-alike address blocker. Cross-chain payouts (USDT on Tron/BNB/Polygon/Ethereum, USDC on Base) via Relay instructions compiled into one v0 transaction signed over MWA.
 - Restock fund: Jupiter Lend Earn deposits/withdrawals (unsigned txs signed over MWA, several in one prompt); Jupiter swaps for "Proteger".
-- Seeker ecosystem: suppliers can be saved by **Seeker ID (`.skr`)**, re-resolved before every payment; the store shows its own `.skr` on receipts; a "Tienda verificada en Seeker" badge uses **Sign-in-with-Solana** (`signIn` over MWA) verified server-side plus a **Seeker Genesis Token** check (`@solana-mobile/skr-genesis-token`). <!-- If SOLANA_RPC_URL_SECRET is still not set on the Worker when you submit, add: "the SGT lookup needs a keyed mainnet RPC; the signature verification is live". -->
+- Seeker ecosystem: suppliers can be saved by **Seeker ID (`.skr`)**, re-resolved before every payment; the store shows its own `.skr` on receipts; a "Tienda verificada en Seeker" badge uses **Sign-in-with-Solana** (`signIn` over MWA) verified server-side plus a **Seeker Genesis Token** check (`@solana-mobile/skr-genesis-token`).
 
 **Team members' X handles:** TODO
 
@@ -45,6 +45,6 @@ Kasa is a native Android app (Expo / React Native) that uses **Mobile Wallet Ada
 - A batch on-chain `/info` (several mints per call) would cut latency for the token scanner.
 
 **Anything else?**
-- Architecture: modular monolith on the phone + thin edge API, documented with C4 in `ARCHITECTURE.md` (Controller/Adapter/Facade patterns, anti-patterns removed). 28 unit tests (`npm test`).
+- Architecture: modular monolith on the phone + thin edge API, documented with C4 in `ARCHITECTURE.md` (Controller/Adapter/Facade patterns, anti-patterns removed). 45 unit tests (`npm test`). English and Spanish UI.
 - Honest status: the README separates "works today" from the roadmap. Not yet done: dApp Store listing (process in `docs/PUBLISHING.md`), OCR of invoices, multi-step bridge routes.
 - Legal design: customers only see the official rate; the market rate is owner-only.

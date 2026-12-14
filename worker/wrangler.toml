@@ -13,8 +13,8 @@ COINGECKO_PLAN = "demo"
 # The Seeker Genesis Token check needs getTokenAccountsByOwner, which public RPCs block from Workers;
 # set a keyed RPC (e.g. Helius free tier) as a secret:
 #   npx wrangler secret put SOLANA_RPC_URL_SECRET
-# api.mainnet-beta.solana.com answers 403 to Workers, so default to PublicNode.
-SOLANA_MAINNET_RPC_URL = "https://solana-rpc.publicnode.com"
+# Comma-separated failover list, tried in order (see src/rpc.ts for why these two).
+SOLANA_MAINNET_RPC_URL = "https://solana-mainnet.gateway.tatum.io,https://solana-rpc.publicnode.com"
 
 # Seeker badge challenges are HMAC-signed:
 #   openssl rand -hex 32 | npx wrangler secret put SIWS_SECRET

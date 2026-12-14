@@ -1,4 +1,5 @@
 import type { CoinGeckoFetcher } from './rates'
+import { pick, type Lang } from './i18n'
 
 /** Stablecoins the merchant can always accept at par (mainnet mints). */
 export const STABLE_ALLOWLIST: Record<string, string> = {
@@ -41,7 +42,8 @@ const isSet = (v: string | null | undefined) => !!v && v !== 'no' && v !== 'null
  * - freeze authority can lock the merchant's funds
  * - mint authority / holder concentration / low GT score increase risk
  */
-export function evaluateToken(facts: TokenFacts, amountUsd = 0): TokenCheckResult {
+export function evaluateToken(facts: TokenFacts, amountUsd = 0, lang?: Lang): TokenCheckResult {
+  const tr = (es: string, en: string, vars?: Record<string, string | number>) => pick(lang, es, en, vars)
   const reasons: string[] = []
   const stable = STABLE_ALLOWLIST[facts.mint]
   if (stable) {
@@ -51,7 +53,7 @@ export function evaluateToken(facts: TokenFacts, amountUsd = 0): TokenCheckResul
       verdict: 'accept',
       haircutPct: 0,
       creditUsd: amountUsd || null,
-      reasons: [`${stable} es una stablecoin reconocida: se acepta a la par.`],
+      reasons: [tr('{s} es una stablecoin reconocida: se acepta a la par.', '{s} is a recognised stablecoin: accepted at par.', { s: stable })],
       attribution: 'Data by CoinGecko',
     }
   }
@@ -62,7 +64,7 @@ export function evaluateToken(facts: TokenFacts, amountUsd = 0): TokenCheckResul
       verdict: 'unknown',
       haircutPct: 0,
       creditUsd: null,
-      reasons: ['CoinGecko no tiene precio o liquidez para este token. No lo aceptes.'],
+      reasons: [tr('CoinGecko no tiene precio o liquidez para este token. No lo aceptes.', 'CoinGecko has no price or liquidity for this token. Do not accept it.')],
       attribution: 'Data by CoinGecko',
     }
   }
@@ -73,10 +75,10 @@ export function evaluateToken(facts: TokenFacts, amountUsd = 0): TokenCheckResul
 
   if (liq < 10_000) {
     verdict = 'reject'
-    reasons.push(`Liquidez muy baja ($${Math.round(liq).toLocaleString('en-US')}): no podrás convertirlo a USDC.`)
+    reasons.push(tr('Liquidez muy baja (${l}): no podrás convertirlo a USDC.', 'Very low liquidity (${l}): you will not be able to convert it to USDC.', { l: Math.round(liq).toLocaleString('en-US') }))
   } else if (liq < 100_000) {
     haircut += 2.5
-    reasons.push(`Liquidez moderada ($${Math.round(liq).toLocaleString('en-US')}): aplica descuento.`)
+    reasons.push(tr('Liquidez moderada (${l}): aplica descuento.', 'Moderate liquidity (${l}): discount applied.', { l: Math.round(liq).toLocaleString('en-US') }))
   }
 
   // Price impact estimate: roughly proportional to payment size vs pool depth (constant-product, both sides).
@@ -84,36 +86,36 @@ export function evaluateToken(facts: TokenFacts, amountUsd = 0): TokenCheckResul
     const impactPct = (amountUsd / liq) * 100 * 2
     if (impactPct > 10) {
       verdict = 'reject'
-      reasons.push(`El pago movería el precio ~${impactPct.toFixed(1)}%.`)
+      reasons.push(tr('El pago movería el precio ~{p}%.', 'This payment would move the price ~{p}%.', { p: impactPct.toFixed(1) }))
     } else if (impactPct > 0.5) {
       haircut += impactPct
-      reasons.push(`Impacto estimado en precio: ~${impactPct.toFixed(1)}%.`)
+      reasons.push(tr('Impacto estimado en precio: ~{p}%.', 'Estimated price impact: ~{p}%.', { p: impactPct.toFixed(1) }))
     }
   }
 
   if (isSet(facts.freezeAuthority)) {
     verdict = 'reject'
-    reasons.push('El emisor puede congelar este token (freeze authority).')
+    reasons.push(tr('El emisor puede congelar este token (freeze authority).', 'The issuer can freeze this token (freeze authority).'))
   }
   if (isSet(facts.mintAuthority)) {
     haircut += 2
-    reasons.push('El emisor puede crear más tokens (mint authority).')
+    reasons.push(tr('El emisor puede crear más tokens (mint authority).', 'The issuer can mint more tokens (mint authority).'))
   }
   if (typeof facts.top10Pct === 'number' && facts.top10Pct > 80) {
     haircut += 2
-    reasons.push(`Los 10 mayores holders tienen ${facts.top10Pct.toFixed(0)}% del suministro.`)
+    reasons.push(tr('Los 10 mayores holders tienen {p}% del suministro.', 'The top 10 holders own {p}% of supply.', { p: facts.top10Pct.toFixed(0) }))
   }
   if (typeof facts.gtScore === 'number' && facts.gtScore < 30) {
     haircut += 2
-    reasons.push(`GT Score bajo (${facts.gtScore.toFixed(0)}/100).`)
+    reasons.push(tr('GT Score bajo ({s}/100).', 'Low GT Score ({s}/100).', { s: facts.gtScore.toFixed(0) }))
   }
 
   if (verdict !== 'reject' && haircut > 1) verdict = 'accept_with_discount'
   if (verdict !== 'reject' && haircut >= 15) {
     verdict = 'reject'
-    reasons.push('Demasiados factores de riesgo juntos.')
+    reasons.push(tr('Demasiados factores de riesgo juntos.', 'Too many risk factors combined.'))
   }
-  if (reasons.length === 0) reasons.push('Liquidez profunda y sin señales de riesgo.')
+  if (reasons.length === 0) reasons.push(tr('Liquidez profunda y sin señales de riesgo.', 'Deep liquidity and no risk signals.'))
 
   const haircutPct = verdict === 'reject' ? 100 : Math.round(haircut * 10) / 10
   return {

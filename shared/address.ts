@@ -1,3 +1,4 @@
+import { t } from './i18n'
 /**
  * Supplier-address safety: network detection and look-alike ("address poisoning") checks.
  * Reference: Tsuchiya et al., "Blockchain Address Poisoning", USENIX Security 2025.
@@ -29,7 +30,11 @@ export const NETWORK_LABEL: Record<AddressNetwork, string> = {
   tron: 'Tron (TRC20)',
   evm: 'EVM (Ethereum/BSC/Base…)',
   bitcoin: 'Bitcoin',
-  unknown: 'Desconocida',
+  unknown: '?',
+}
+
+export function networkLabel(net: AddressNetwork): string {
+  return net === 'unknown' ? t('Desconocida', 'Unknown') : NETWORK_LABEL[net]
 }
 
 export interface KnownAddress {
@@ -63,10 +68,10 @@ export function checkDestination(
       level: 'block',
       message:
         net === 'unknown'
-          ? 'No reconozco esta dirección. No envíes fondos.'
+          ? t('No reconozco esta dirección. No envíes fondos.', 'Kasa does not recognise this address. Do not send funds.')
           : net === 'bitcoin'
-            ? 'Kasa no paga a direcciones de Bitcoin. Pide al proveedor una wallet de USDT (Tron, BNB Chain) o de Solana.'
-            : `Esta dirección es de ${NETWORK_LABEL[net]}, no de Solana. Si envías USDC por Solana, se pierde.`,
+            ? t('Kasa no paga a direcciones de Bitcoin. Pide al proveedor una wallet de USDT (Tron, BNB Chain) o de Solana.', 'Kasa does not pay Bitcoin addresses. Ask the supplier for a USDT (Tron, BNB Chain) or Solana wallet.')
+            : t('Esta dirección es de {net}, no de Solana. Si envías USDC por Solana, se pierde.', 'This is a {net} address, not Solana. USDC sent over Solana would be lost.', { net: NETWORK_LABEL[net] }),
     })
     return out
   }
@@ -79,13 +84,13 @@ export function checkDestination(
     if (sameEnds) {
       out.push({
         level: 'block',
-        message: `Se parece a la dirección de "${k.name}" pero NO es igual. Patrón típico de envenenamiento de direcciones.`,
+        message: t('Se parece a la dirección de "{name}" pero NO es igual. Patrón típico de envenenamiento de direcciones.', 'Looks like the address of "{name}" but is NOT the same. Classic address-poisoning pattern.', { name: k.name }),
       })
     }
     if (supplierName && k.name.trim().toLowerCase() === supplierName.trim().toLowerCase()) {
       out.push({
         level: 'warn',
-        message: `"${k.name}" tenía otra dirección guardada. Confirma por llamada o video antes de pagar.`,
+        message: t('"{name}" tenía otra dirección guardada. Confirma por llamada o video antes de pagar.', '"{name}" had a different saved address. Confirm by phone or video call before paying.', { name: k.name }),
       })
     }
   }

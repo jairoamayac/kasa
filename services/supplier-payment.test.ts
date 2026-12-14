@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paySupplier, PaymentError, SupplierPaymentPorts } from './supplier-payment'
+import { paySupplier, PaymentError, SupplierPaymentPorts, testPaymentDelivered } from './supplier-payment'
 import type { ParsedRelayQuote } from '../shared/crosschain'
 
 const SUP = { id: 's1', name: 'Guangzhou Pumps', address: 'AddrA', verified: true }
@@ -89,4 +89,12 @@ test('.skr payee: re-resolves at send time and pays when it still matches', asyn
   const { ports } = fakePorts({ resolveSkr: async () => (resolved++, 'AddrA') })
   await paySupplier({ supplier: { ...SUP, skrName: 'pumps.skr' }, kind: 'test', amount: 0 }, ports)
   assert.equal(resolved, 1)
+})
+
+test('a test payment verifies the supplier only when delivered (refund or pending does not)', () => {
+  assert.equal(testPaymentDelivered({ kind: 'test' }), true)
+  assert.equal(testPaymentDelivered({ kind: 'test', status: 'success' }), true)
+  assert.equal(testPaymentDelivered({ kind: 'test', status: 'pending' }), false)
+  assert.equal(testPaymentDelivered({ kind: 'test', status: 'refund' }), false)
+  assert.equal(testPaymentDelivered({ kind: 'order' }), false)
 })

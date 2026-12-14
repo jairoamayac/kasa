@@ -10,7 +10,8 @@ import {
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope'
 import { AppProviders } from '@/components/app-providers'
-import { KasaProvider } from '@/lib/store'
+import { KasaProvider, useKasa } from '@/lib/store'
+import { t } from '@/shared/i18n'
 import { colors, F } from '@/constants/app-styles'
 
 export default function RootLayout() {
@@ -19,24 +20,33 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <KasaProvider>
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.paper },
-            headerShadowVisible: false,
-            headerTintColor: colors.ink,
-            headerTitleStyle: { fontFamily: F.b, fontSize: 18, color: colors.ink },
-            contentStyle: { backgroundColor: colors.paper },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="scanner" options={{ title: 'Escáner', presentation: 'modal' }} />
-          <Stack.Screen name="cobrar" options={{ title: 'Cobrar' }} />
-          <Stack.Screen name="producto" options={{ title: 'Producto y costo' }} />
-          <Stack.Screen name="proveedor" options={{ title: 'Proveedor' }} />
-          <Stack.Screen name="pagar" options={{ title: 'Pagar al proveedor' }} />
-        </Stack>
+        <Navigator />
         <StatusBar style="dark" />
       </KasaProvider>
     </AppProviders>
+  )
+}
+
+/** Keyed by language so a language change remounts every screen with the new strings. */
+function Navigator() {
+  const { lang } = useKasa()
+  return (
+    <Stack
+      key={lang}
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.paper },
+        headerShadowVisible: false,
+        headerTintColor: colors.ink,
+        headerTitleStyle: { fontFamily: F.b, fontSize: 18, color: colors.ink },
+        contentStyle: { backgroundColor: colors.paper },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="scanner" options={{ title: t('Escáner', 'Scanner'), presentation: 'modal' }} />
+      <Stack.Screen name="cobrar" options={{ title: t('Cobrar', 'Collect') }} />
+      <Stack.Screen name="producto" options={{ title: t('Producto y costo', 'Product and cost') }} />
+      <Stack.Screen name="proveedor" options={{ title: t('Proveedor', 'Supplier') }} />
+      <Stack.Screen name="pagar" options={{ title: t('Pagar al proveedor', 'Pay supplier') }} />
+    </Stack>
   )
 }

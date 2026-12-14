@@ -32,9 +32,9 @@ export interface RatesSnapshot {
 
 const SOURCE_LABELS: Record<RateSource, string> = {
   coingecko: 'CoinGecko',
-  'dolarapi-ve-oficial': 'BCV (vía DolarApi)',
-  'dolarapi-ve-paralelo': 'Paralelo (vía DolarApi)',
-  criptoya: 'CriptoYa (mediana P2P)',
+  'dolarapi-ve-oficial': 'BCV (DolarApi)',
+  'dolarapi-ve-paralelo': 'Paralelo (DolarApi)',
+  criptoya: 'CriptoYa (P2P)',
   yadio: 'Yadio (P2P)',
 }
 

@@ -2,11 +2,12 @@ import { Alert, Pressable, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { appStyles, colors, F, PASTELS, R } from '@/constants/app-styles'
-import { useKasa } from '@/lib/store'
+import { storeLabel, useKasa } from '@/lib/store'
 import { useRates } from '@/lib/use-rates'
 import { scan } from '@/lib/scan'
 import { local, usd } from '@/lib/format'
 import { Art, Avatar, Body, Btn, Card, CoinGeckoAttribution, Eyebrow, Hero, IconBtn, Num, Pill, SectionHeader, TabScreen } from '@/components/ui'
+import { t } from '@/shared/i18n'
 
 export default function SellScreen() {
   const { products, cart, addToCart, setCartQty, clearCart, settings } = useKasa()
@@ -23,26 +24,26 @@ export default function SellScreen() {
       addToCart(p)
       return
     }
-    Alert.alert('Producto nuevo', `No hay un producto con el código ${code}. ¿Lo creas con su costo de importación?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Crear', onPress: () => router.push({ pathname: '/producto', params: { barcode: code } }) },
+    Alert.alert(t('Producto nuevo', 'New product'), t('No hay un producto con el código {code}. ¿Lo creas con su costo de importación?', 'No product has the code {code}. Create it with its import cost?', { code }), [
+      { text: t('Cancelar', 'Cancel'), style: 'cancel' },
+      { text: t('Crear', 'Create'), onPress: () => router.push({ pathname: '/producto', params: { barcode: code } }) },
     ])
   }
 
   return (
-    <TabScreen title="Vender" subtitle={settings.storeName}>
+    <TabScreen title={t('Vender', 'Sell')} subtitle={storeLabel(settings)}>
       <Hero art="cash" artSize={110}>
-        <Eyebrow>Total del carrito · {items} {items === 1 ? 'artículo' : 'artículos'}</Eyebrow>
+        <Eyebrow>{t('Total del carrito', 'Cart total')} · {items} {items === 1 ? t('artículo', 'item') : t('artículos', 'items')}</Eyebrow>
         <View style={{ gap: 2, marginTop: -4 }}>
           <Num size={54}>{usd(total)}</Num>
           <Body muted>
-            {official ? `${local(total * official, country.currency)} a tasa oficial` : 'Cargando tasa oficial…'}
+            {official ? t('{amount} a tasa oficial', '{amount} at the official rate', { amount: local(total * official, country.currency) }) : t('Cargando tasa oficial…', 'Loading official rate…')}
           </Body>
         </View>
-        {official ? <Pill text={`${country.flag} ${rates?.official?.source?.split(' ')[0] ?? 'Oficial'} ${local(official, country.currency)}`} tone="ink" /> : null}
+        {official ? <Pill text={`${country.flag} ${rates?.official?.source?.split(' ')[0] ?? t('Oficial', 'Official')} ${local(official, country.currency)}`} tone="ink" /> : null}
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-          <Btn title="Escanear" tone="glass" icon="barcode-outline" onPress={scanProduct} style={{ flex: 1 }} />
-          <Btn title="Cobrar" tone="primary" arrow disabled={cart.length === 0} onPress={() => router.push('/cobrar')} style={{ flex: 1.25 }} />
+          <Btn title={t('Escanear', 'Scan')} tone="glass" icon="barcode-outline" onPress={scanProduct} style={{ flex: 1 }} />
+          <Btn title={t('Cobrar', 'Collect')} tone="primary" arrow disabled={cart.length === 0} onPress={() => router.push('/cobrar')} style={{ flex: 1.25 }} />
         </View>
         <CoinGeckoAttribution />
       </Hero>
@@ -50,15 +51,15 @@ export default function SellScreen() {
       {products.length === 0 ? (
         <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
           <Art name="coins" size={92} />
-          <Text style={[appStyles.h2, { textAlign: 'center' }]}>Carga tu primer producto importado</Text>
+          <Text style={[appStyles.h2, { textAlign: 'center' }]}>{t('Carga tu primer producto importado', 'Add your first imported product')}</Text>
           <Body muted style={{ textAlign: 'center' }}>
-            En Costear pones la factura del proveedor, el flete y el arancel. Kasa calcula tu costo real y el precio para reponer.
+            {t('En Costear pones la factura del proveedor, el flete y el arancel. Kasa calcula tu costo real y el precio para reponer.', 'In Cost you enter the supplier invoice, freight and duty. Kasa works out your real cost and the price that lets you restock.')}
           </Body>
-          <Btn title="Ir a Costear" arrow onPress={() => router.push('/costear')} style={{ alignSelf: 'stretch' }} />
+          <Btn title={t('Ir a Costear', 'Go to Cost')} arrow onPress={() => router.push('/costear')} style={{ alignSelf: 'stretch' }} />
         </Card>
       ) : (
         <>
-          <SectionHeader title="Productos" action="+ Nuevo" onAction={() => router.push('/producto')} />
+          <SectionHeader title={t('Productos', 'Products')} action={t('+ Nuevo', '+ New')} onAction={() => router.push('/producto')} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {products.slice(0, 12).map((p, i) => {
               const inCart = cart.find((c) => c.productId === p.id)?.qty ?? 0
@@ -103,7 +104,7 @@ export default function SellScreen() {
 
       {cart.length > 0 ? (
         <>
-          <SectionHeader title="Carrito" action="Vaciar" onAction={clearCart} />
+          <SectionHeader title={t('Carrito', 'Cart')} action={t('Vaciar', 'Clear')} onAction={clearCart} />
           <Card style={{ paddingVertical: 8 }}>
             {cart.map((i, idx) => (
               <View
@@ -115,7 +116,7 @@ export default function SellScreen() {
                     {i.name}
                   </Text>
                   <Text style={appStyles.muted}>
-                    {usd(i.priceUsd)} c/u · {usd(i.qty * i.priceUsd)}
+                    {usd(i.priceUsd)} {t('c/u', 'each')} · {usd(i.qty * i.priceUsd)}
                   </Text>
                 </View>
                 <View style={[appStyles.row, { backgroundColor: colors.paper, borderRadius: 999, padding: 4, gap: 6 }]}>
